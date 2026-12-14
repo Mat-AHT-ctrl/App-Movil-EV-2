@@ -6,6 +6,9 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -17,6 +20,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.imageResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import com.example.myapplication.R
 import com.example.myapplication.data.remote.ApiResult
@@ -42,6 +46,7 @@ fun Login(
     var errorMensaje by remember { mutableStateOf("") }
     var exitoMensaje by remember { mutableStateOf("") }
     var loading by remember { mutableStateOf(false) }
+    var verPassword by remember { mutableStateOf(false) }
 
     var mostrarReset by remember { mutableStateOf(false) }
     var pasoReset by remember { mutableStateOf(1) }
@@ -53,13 +58,6 @@ fun Login(
     var resetError by remember { mutableStateOf("") }
     var resetLoading by remember { mutableStateOf(false) }
 
-    var mostrarCambio by remember { mutableStateOf(false) }
-    var cambioEmail by remember { mutableStateOf("") }
-    var cambioActual by remember { mutableStateOf("") }
-    var cambioNueva by remember { mutableStateOf("") }
-    var cambioConfirmar by remember { mutableStateOf("") }
-    var cambioError by remember { mutableStateOf("") }
-    var cambioLoading by remember { mutableStateOf(false) }
 
     Column(
         modifier = Modifier
@@ -116,7 +114,7 @@ fun Login(
         OutlinedTextField(
             value = usuario,
             onValueChange = { usuario = it; errorMensaje = ""; exitoMensaje = "" },
-            label = { Text("Correo o Usuario") },
+            label = { Text("Correo") },
             singleLine = true,
             modifier = Modifier.fillMaxWidth()
         )
@@ -127,7 +125,19 @@ fun Login(
             onValueChange = { password = it; errorMensaje = ""; exitoMensaje = "" },
             label = { Text("Contraseña") },
             singleLine = true,
-            visualTransformation = PasswordVisualTransformation(),
+            visualTransformation = if (verPassword) {
+                VisualTransformation.None
+            } else {
+                PasswordVisualTransformation()
+            },
+            trailingIcon = {
+                IconButton(onClick = { verPassword = !verPassword }) {
+                    Icon(
+                        imageVector = if (verPassword) Icons.Default.VisibilityOff else Icons.Default.Visibility,
+                        contentDescription = if (verPassword) "Ocultar contraseña" else "Mostrar contraseña"
+                    )
+                }
+            },
             modifier = Modifier.fillMaxWidth()
         )
 
@@ -182,16 +192,6 @@ fun Login(
                 mostrarReset = true
             }) {
                 Text("¿Olvidaste tu contraseña?")
-            }
-            TextButton(onClick = {
-                cambioEmail = usuario
-                cambioActual = ""
-                cambioNueva = ""
-                cambioConfirmar = ""
-                cambioError = ""
-                mostrarCambio = true
-            }) {
-                Text("Cambiar contraseña")
             }
         }
     }
@@ -356,95 +356,6 @@ fun Login(
             },
             confirmButton = {
                 TextButton(onClick = { mostrarReset = false }) { Text("Cancelar") }
-            }
-        )
-    }
-
-    // ---------- Cambio directo ----------
-    if (mostrarCambio) {
-        AlertDialog(
-            onDismissRequest = { if (!cambioLoading) mostrarCambio = false },
-            title = { Text("Cambiar contraseña") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(
-                        value = cambioEmail,
-                        onValueChange = { cambioEmail = it; cambioError = "" },
-                        label = { Text("Correo electrónico") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    OutlinedTextField(
-                        value = cambioActual,
-                        onValueChange = { cambioActual = it; cambioError = "" },
-                        label = { Text("Contraseña actual") },
-                        singleLine = true,
-                        visualTransformation = PasswordVisualTransformation(),
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    OutlinedTextField(
-                        value = cambioNueva,
-                        onValueChange = { cambioNueva = it; cambioError = "" },
-                        label = { Text("Nueva contraseña (mín. 6)") },
-                        singleLine = true,
-                        visualTransformation = PasswordVisualTransformation(),
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    OutlinedTextField(
-                        value = cambioConfirmar,
-                        onValueChange = { cambioConfirmar = it; cambioError = "" },
-                        label = { Text("Confirmar nueva contraseña") },
-                        singleLine = true,
-                        visualTransformation = PasswordVisualTransformation(),
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    if (cambioError.isNotEmpty()) {
-                        Text(text = cambioError, color = MaterialTheme.colorScheme.error)
-                    }
-                    Button(
-                        onClick = {
-                            when {
-                                cambioEmail.isBlank() || cambioActual.isBlank() ->
-                                    cambioError = "Completa el correo y la contraseña actual."
-                                cambioNueva.length < 6 ->
-                                    cambioError = "La nueva contraseña debe tener al menos 6 caracteres."
-                                cambioNueva != cambioConfirmar ->
-                                    cambioError = "Las contraseñas no coinciden."
-                                else -> {
-                                    cambioLoading = true
-                                    coroutineScope.launch {
-                                        when (val r = viewModel.cambiarPassword(
-                                            cambioEmail, cambioActual, cambioNueva
-                                        )) {
-                                            is ApiResult.Ok -> {
-                                                mostrarCambio = false
-                                                usuario = cambioEmail
-                                                password = ""
-                                                exitoMensaje = "Contraseña actualizada. Ya puedes iniciar sesión."
-                                            }
-                                            is ApiResult.Error -> cambioError = r.mensaje
-                                        }
-                                        cambioLoading = false
-                                    }
-                                }
-                            }
-                        },
-                        enabled = !cambioLoading,
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        if (cambioLoading) {
-                            CircularProgressIndicator(
-                                color = Color.White,
-                                modifier = Modifier.size(18.dp)
-                            )
-                        } else {
-                            Text("Actualizar contraseña")
-                        }
-                    }
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = { mostrarCambio = false }) { Text("Cancelar") }
             }
         )
     }

@@ -13,6 +13,7 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.*
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -43,8 +44,9 @@ fun Catalogo(
     var busqueda by remember { mutableStateOf("") }
     var tipoSeleccionado by remember { mutableStateOf("Todos") }
 
-    LaunchedEffect(Unit) {
+    fun cargar() {
         coroutineScope.launch {
+            loading = true
             val resultado = viewModel.listarEspaciosBackend()
             when (resultado) {
                 is ApiResult.Ok -> {
@@ -62,6 +64,8 @@ fun Catalogo(
         }
     }
 
+    LaunchedEffect(Unit) { cargar() }
+
     val tipos = remember(espacios.size) {
         listOf("Todos") + espacios.map { it.tipo }.distinct().sorted()
     }
@@ -75,6 +79,11 @@ fun Catalogo(
         coincideTexto && coincideTipo
     }
 
+    PullToRefreshBox(
+        isRefreshing = loading,
+        onRefresh = { cargar() },
+        modifier = Modifier.fillMaxSize()
+    ) {
     Column(modifier = Modifier.fillMaxSize().padding(16.dp)) {
         Text(
             text = "Espacios Disponibles",
@@ -165,5 +174,6 @@ fun Catalogo(
                 }
             }
         }
+    }
     }
 }

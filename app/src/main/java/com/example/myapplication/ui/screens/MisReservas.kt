@@ -11,6 +11,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.*
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -32,6 +33,7 @@ private fun colorEstado(estado: String): Color = when (estado.lowercase()) {
     else -> Color(0xFFFB8C00)
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun MisReservas(
     viewModel: AppViewModel,
@@ -107,6 +109,11 @@ fun MisReservas(
         reservas.filter { it.estado.equals(filtro, ignoreCase = true) }
     }
 
+    PullToRefreshBox(
+        isRefreshing = loading,
+        onRefresh = { recargar() },
+        modifier = Modifier.fillMaxSize()
+    ) {
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -273,6 +280,7 @@ fun MisReservas(
                 }
             }
         }
+    }
     }
 
     reservaDetalle?.let { reserva ->

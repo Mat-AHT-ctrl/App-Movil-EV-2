@@ -35,6 +35,7 @@ import com.example.myapplication.model.Usuario
 import com.example.myapplication.utils.NotificationHelper
 import com.google.gson.Gson
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.sync.withLock
 import okhttp3.MediaType.Companion.toMediaTypeOrNull
 import okhttp3.MultipartBody
 import okhttp3.RequestBody.Companion.toRequestBody
@@ -935,8 +936,10 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         return database.archivoDao().getAll()
     }
 
+    private val subidaMutex = kotlinx.coroutines.sync.Mutex()
+
     /** Sube al backend los archivos locales que aún no tienen copia remota. */
-    suspend fun subirArchivosPendientes(): Int {
+    suspend fun subirArchivosPendientes(): Int = subidaMutex.withLock {
         val dao = database.archivoDao()
         val ctx = getApplication<Application>()
         var subidos = 0
@@ -970,7 +973,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 is ApiResult.Error -> Unit // se reintenta en la próxima sincronización
             }
         }
-        return subidos
+        subidos
     }
 
     /** Trae los archivos que otros usuarios subieron al backend (visible para admin). */
