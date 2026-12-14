@@ -202,7 +202,12 @@ fun Login(
             onDismissRequest = { if (!resetLoading) mostrarReset = false },
             title = { Text("Recuperar contraseña") },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(
+                    modifier = Modifier
+                        .heightIn(max = 420.dp)
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
                     if (pasoReset == 1) {
                         Text(
                             text = "Ingresa tu correo institucional para generar un código temporal de verificación.",
@@ -251,7 +256,7 @@ fun Login(
                         }
                     } else {
                         Text(
-                            text = "Ingresa el código enviado para $resetEmail y define tu nueva contraseña.",
+                            text = "Si $resetEmail está registrado, te llegará un código (revisa también spam). Ingrésalo y define tu nueva contraseña.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -348,14 +353,16 @@ fun Login(
                         ) {
                             Text("Restablecer contraseña")
                         }
-                        TextButton(onClick = { pasoReset = 1 }) {
-                            Text("Volver")
-                        }
                     }
                 }
             },
             confirmButton = {
-                TextButton(onClick = { mostrarReset = false }) { Text("Cancelar") }
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    if (pasoReset == 2) {
+                        TextButton(onClick = { pasoReset = 1 }) { Text("Volver") }
+                    }
+                    TextButton(onClick = { mostrarReset = false }) { Text("Cancelar") }
+                }
             }
         )
     }
