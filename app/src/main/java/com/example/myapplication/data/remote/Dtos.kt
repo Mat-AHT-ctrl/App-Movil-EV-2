@@ -15,7 +15,23 @@ data class LoginResponseDto(
     val email: String,
     val rol: String,      // ADMIN | SOLICITANTE
     val perfil: String,   // INSPECTORIA | DOCENTE | UTP | DIRECCION | PIE
-    val token: String? = null
+    val token: String? = null,
+    val esAdmin: Boolean? = null,
+    val esSuperadmin: Boolean? = null
+)
+
+data class AutorizarAdminRequestDto(val autorizado: Boolean)
+
+/** Usuario para la pantalla de gestión (solo superadmin). */
+data class UsuarioAdminDto(
+    val id: String,
+    val nombre: String,
+    val email: String,
+    val rol: String,
+    val perfil: String,
+    val autorizadoAdmin: Boolean = false,
+    val autorizadoPor: String? = null,
+    val fechaAutorizacion: String? = null
 )
 
 /** Registro de personal vía backend. */

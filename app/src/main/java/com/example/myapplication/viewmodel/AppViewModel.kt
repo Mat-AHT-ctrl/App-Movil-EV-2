@@ -24,6 +24,7 @@ import com.example.myapplication.data.remote.SesionToken
 import com.example.myapplication.data.remote.toArchivoLocal
 import com.example.myapplication.data.remote.toDto
 import com.example.myapplication.data.remote.toEntity
+import com.example.myapplication.data.remote.UsuarioAdminDto
 import com.example.myapplication.data.remote.toEspacio
 import com.example.myapplication.data.remote.toReservaLocal
 import com.example.myapplication.logic.PasswordLocal
@@ -82,6 +83,22 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     var currentScreen by mutableStateOf("login")
     var espacioSeleccionado: Espacio? by mutableStateOf(null)
 
+    /** Reserva que se debe abrir al llegar a Mis Reservas (desde una notificación). */
+    var reservaDestino by mutableStateOf<String?>(null)
+        private set
+
+    fun abrirReserva(id: String) {
+        reservaDestino = id
+        // Si no hay sesión iniciada, se mantiene el login.
+        if (currentScreen !in setOf("login", "register")) {
+            currentScreen = "misReservas"
+        }
+    }
+
+    fun consumirReservaDestino() {
+        reservaDestino = null
+    }
+
     /** Feriados legales de Chile (API externa). Vacío = solo fin de semana. */
     var feriadosChile by mutableStateOf(emptySet<String>())
         private set
@@ -124,8 +141,16 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     val currentUser: Usuario?
         get() = _currentUser
 
+    /** Permisos efectivos que informa el backend (se restauran de la sesión). */
+    private var permisoAdmin: Boolean? = null
+    private var permisoSuperadmin: Boolean? = null
+
     val esAdmin: Boolean
-        get() = _currentUser?.rol.equals("admin", ignoreCase = true)
+        get() = permisoAdmin ?: _currentUser?.rol.equals("admin", ignoreCase = true)
+
+    /** Solo el superadmin puede gestionar usuarios. */
+    val esSuperadmin: Boolean
+        get() = permisoSuperadmin ?: _currentUser?.rol.equals("admin", ignoreCase = true)
 
     init {
         viewModelScope.launch {
@@ -250,6 +275,8 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         editor.putString("sesion_perfil", remoto.perfil)
         editor.putString("sesion_id", remoto.id)
         editor.putString("sesion_token", SesionToken.token)
+        editor.putBoolean("sesion_es_admin", esAdmin)
+        editor.putBoolean("sesion_es_superadmin", esSuperadmin)
         editor.putBoolean("sesion_modoffline", modoOffline)
         editor.apply()
     }
@@ -264,9 +291,13 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         val modOffline = prefs.getBoolean("sesion_modoffline", false)
 
         SesionToken.token = prefs.getString("sesion_token", null)
+        permisoAdmin = prefs.getBoolean("sesion_es_admin", rol.equals("ADMIN", ignoreCase = true))
+        permisoSuperadmin = prefs.getBoolean("sesion_es_superadmin", rol.equals("ADMIN", ignoreCase = true))
         usuarioRemoto = LoginResponseDto(
             id = id, nombre = nombre, email = email, rol = rol, perfil = perfil,
-            token = SesionToken.token
+            token = SesionToken.token,
+            esAdmin = permisoAdmin,
+            esSuperadmin = permisoSuperadmin
         )
         // Backend guarda "ADMIN"; la app usa "admin" en minusculas.
         val rolLocal = if (rol.equals("ADMIN", ignoreCase = true)) "admin" else "profesor"
@@ -318,6 +349,8 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         editor.remove("sesion_perfil")
         editor.remove("sesion_id")
         editor.remove("sesion_token")
+        editor.remove("sesion_es_admin")
+        editor.remove("sesion_es_superadmin")
         editor.remove("sesion_modoffline")
         editor.apply()
     }
@@ -338,6 +371,8 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 val remoto = respuesta.data
                 usuarioRemoto = remoto
                 SesionToken.token = remoto.token
+                permisoAdmin = remoto.esAdmin ?: remoto.rol.equals("ADMIN", ignoreCase = true)
+                permisoSuperadmin = remoto.esSuperadmin ?: remoto.rol.equals("ADMIN", ignoreCase = true)
                 modoOffline = false
 
                 // Espejo local: el resto de la app sigue leyendo de Room
@@ -446,6 +481,8 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     fun logout() {
         limpiarSesion()
         SesionToken.token = null
+        permisoAdmin = null
+        permisoSuperadmin = null
         _currentUser = null
         usuarioRemoto = null
         modoOffline = false
@@ -560,6 +597,13 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         }
         return resultado
     }
+
+    // ===== GESTIÓN DE USUARIOS (solo superadmin) =====
+
+    suspend fun listarUsuarios(): ApiResult<List<UsuarioAdminDto>> = backend.listarUsuarios()
+
+    suspend fun autorizarAdmin(id: String, autorizado: Boolean): ApiResult<UsuarioAdminDto> =
+        backend.autorizarAdmin(id, autorizado)
 
     // ===== COLA OFFLINE =====
 
@@ -944,7 +988,9 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         val ctx = getApplication<Application>()
         var subidos = 0
 
-        for (archivo in dao.getNoSubidos()) {
+        val actual = usuarioActualId()
+        // Solo se suben los archivos del usuario con la sesión activa.
+        for (archivo in dao.getNoSubidos().filter { it.usuarioId.isBlank() || it.usuarioId == actual }) {
             val uri = archivo.uri?.let { android.net.Uri.parse(it) } ?: continue
             val bytes = try {
                 ctx.contentResolver.openInputStream(uri)?.use { it.readBytes() }
@@ -976,9 +1022,21 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         subidos
     }
 
-    /** Trae los archivos que otros usuarios subieron al backend (visible para admin). */
+    /**
+     * Trae archivos del backend: el admin ve todos; cada usuario, solo los suyos.
+     * Así, tras reinstalar, cada uno recupera lo que le corresponde.
+     */
     suspend fun sincronizarArchivosRemotos() {
-        when (val resultado = backend.listarArchivosRemotos()) {
+        val usuarioId = usuarioRemoto?.id
+        val resultado = if (esAdmin) {
+            backend.listarArchivosRemotos()
+        } else if (usuarioId != null) {
+            backend.listarArchivosPorUsuario(usuarioId)
+        } else {
+            return
+        }
+
+        when (resultado) {
             is ApiResult.Ok -> {
                 modoOffline = false
                 val dao = database.archivoDao()

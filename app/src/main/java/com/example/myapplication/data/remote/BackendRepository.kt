@@ -155,6 +155,9 @@ class BackendRepository(
     suspend fun listarArchivosRemotos(): ApiResult<List<ArchivoRemotoDto>> =
         llamar { api.listarArchivosRemotos() }
 
+    suspend fun listarArchivosPorUsuario(usuarioId: String): ApiResult<List<ArchivoRemotoDto>> =
+        llamar { api.listarArchivosPorUsuario(usuarioId) }
+
     suspend fun descargarArchivo(id: String): ApiResult<ResponseBody> =
         llamar { api.descargarArchivo(id) }
 
@@ -163,6 +166,14 @@ class BackendRepository(
 
     private fun String.toPlainBody(): RequestBody =
         this.toRequestBody("text/plain".toMediaTypeOrNull())
+
+    // ---------- Usuarios (solo superadmin) ----------
+
+    suspend fun listarUsuarios(): ApiResult<List<UsuarioAdminDto>> =
+        llamar { api.listarUsuarios() }
+
+    suspend fun autorizarAdmin(id: String, autorizado: Boolean): ApiResult<UsuarioAdminDto> =
+        llamar { api.autorizarAdmin(id, AutorizarAdminRequestDto(autorizado)) }
 
     // ---------- API externa: feriados de Chile ----------
 

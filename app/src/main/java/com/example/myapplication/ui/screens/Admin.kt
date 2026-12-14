@@ -2,6 +2,8 @@ package com.example.myapplication.ui.screens
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
@@ -34,6 +36,7 @@ fun Admin(
     var solicitudes by remember { mutableStateOf(emptyList<ReservaVista>()) }
     var bloqueos by remember { mutableStateOf(emptyList<BloqueoDto>()) }
     var espacios by remember { mutableStateOf(emptyList<com.example.myapplication.model.Espacio>()) }
+    var usuarios by remember { mutableStateOf(emptyList<com.example.myapplication.data.remote.UsuarioAdminDto>()) }
     var loading by remember { mutableStateOf(true) }
     var mensajeError by remember { mutableStateOf("") }
     var mensajeExito by remember { mutableStateOf("") }
@@ -68,6 +71,12 @@ fun Admin(
                 if (espacioBloqueo.isBlank()) espacioBloqueo = resultado.data.firstOrNull()?.id ?: ""
             }
             is ApiResult.Error -> Unit
+        }
+        if (viewModel.esSuperadmin) {
+            when (val resultado = viewModel.listarUsuarios()) {
+                is ApiResult.Ok -> usuarios = resultado.data
+                is ApiResult.Error -> mensajeError = resultado.mensaje
+            }
         }
         loading = false
     }
@@ -197,52 +206,52 @@ fun Admin(
     }
 
     espacioAEditar?.let { espacio ->
+        fun aplicarEstado(codigoBackend: String, estadoLocal: String, mensaje: String) {
+            espacioAEditar = null
+            coroutineScope.launch {
+                when (val r = viewModel.cambiarEstadoEspacio(espacio, codigoBackend)) {
+                    is ApiResult.Ok -> {
+                        espacios = espacios.map {
+                            if (it.id == espacio.id) it.copy(estado = estadoLocal) else it
+                        }
+                        mensajeExito = mensaje
+                    }
+                    is ApiResult.Error -> mensajeError = r.mensaje
+                }
+            }
+        }
+
         AlertDialog(
             onDismissRequest = { espacioAEditar = null },
             title = { Text("Estado de ${espacio.nombre}") },
-            text = { Text("Elige el nuevo estado. Los espacios en mantenimiento o fuera de servicio no admiten reservas.") },
-            confirmButton = {
-                TextButton(onClick = {
-                    espacioAEditar = null
-                    coroutineScope.launch {
-                        when (val r = viewModel.cambiarEstadoEspacio(espacio, "DISPONIBLE")) {
-                            is ApiResult.Ok -> {
-                                espacios = espacios.map { if (it.id == espacio.id) it.copy(estado = "Disponible") else it }
-                                mensajeExito = "Espacio disponible"
-                            }
-                            is ApiResult.Error -> mensajeError = r.mensaje
-                        }
-                    }
-                }) { Text("Disponible") }
-            },
-            dismissButton = {
-                Column {
-                    TextButton(onClick = {
-                        espacioAEditar = null
-                        coroutineScope.launch {
-                            when (val r = viewModel.cambiarEstadoEspacio(espacio, "EN_MANTENIMIENTO")) {
-                                is ApiResult.Ok -> {
-                                    espacios = espacios.map { if (it.id == espacio.id) it.copy(estado = "Mantenimiento") else it }
-                                    mensajeExito = "Espacio en mantenimiento"
-                                }
-                                is ApiResult.Error -> mensajeError = r.mensaje
-                            }
-                        }
-                    }) { Text("En mantenimiento") }
-                    TextButton(onClick = {
-                        espacioAEditar = null
-                        coroutineScope.launch {
-                            when (val r = viewModel.cambiarEstadoEspacio(espacio, "FUERA_DE_SERVICIO")) {
-                                is ApiResult.Ok -> {
-                                    espacios = espacios.map { if (it.id == espacio.id) it.copy(estado = "Fuera de servicio") else it }
-                                    mensajeExito = "Espacio fuera de servicio"
-                                }
-                                is ApiResult.Error -> mensajeError = r.mensaje
-                            }
-                        }
-                    }) { Text("Fuera de servicio") }
-                    TextButton(onClick = { espacioAEditar = null }) { Text("Cancelar") }
+            text = {
+                // Scroll interno: con fuente grande o pantalla chica no se corta.
+                Column(
+                    modifier = Modifier.verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Text("Elige el nuevo estado. Los espacios en mantenimiento o fuera de servicio no admiten reservas.")
+                    Spacer(modifier = Modifier.height(8.dp))
+                    OutlinedButton(
+                        onClick = { aplicarEstado("DISPONIBLE", "Disponible", "Espacio disponible") },
+                        modifier = Modifier.fillMaxWidth()
+                    ) { Text("Disponible") }
+                    OutlinedButton(
+                        onClick = {
+                            aplicarEstado("EN_MANTENIMIENTO", "Mantenimiento", "Espacio en mantenimiento")
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) { Text("En mantenimiento") }
+                    OutlinedButton(
+                        onClick = {
+                            aplicarEstado("FUERA_DE_SERVICIO", "Fuera de servicio", "Espacio fuera de servicio")
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) { Text("Fuera de servicio") }
                 }
+            },
+            confirmButton = {
+                TextButton(onClick = { espacioAEditar = null }) { Text("Cancelar") }
             }
         )
     }
@@ -369,10 +378,14 @@ fun Admin(
             if (mensajeError.isNotEmpty()) Text(mensajeError, color = MaterialTheme.colorScheme.error)
             if (mensajeExito.isNotEmpty()) Text(mensajeExito, color = Color(0xFF43A047))
 
-            TabRow(selectedTabIndex = tab) {
+            // Scrollable: con 4 pestañas no se aprietan en pantallas angostas.
+            ScrollableTabRow(selectedTabIndex = tab, edgePadding = 0.dp) {
                 Tab(selected = tab == 0, onClick = { tab = 0 }, text = { Text("Pendientes (${solicitudes.size})") })
                 Tab(selected = tab == 1, onClick = { tab = 1 }, text = { Text("Bloqueos (${bloqueos.size})") })
                 Tab(selected = tab == 2, onClick = { tab = 2 }, text = { Text("Espacios (${espacios.size})") })
+                if (viewModel.esSuperadmin) {
+                    Tab(selected = tab == 3, onClick = { tab = 3 }, text = { Text("Usuarios (${usuarios.size})") })
+                }
             }
             Spacer(modifier = Modifier.height(12.dp))
 
@@ -448,7 +461,7 @@ fun Admin(
                         }
                     }
                 }
-            } else {
+            } else if (tab == 2) {
                 LazyColumn(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     items(espacios, key = { it.id }) { espacio ->
                         Card(
@@ -470,6 +483,72 @@ fun Admin(
                                     )
                                 }
                                 TextButton(onClick = { espacioAEditar = espacio }) { Text("Cambiar") }
+                            }
+                        }
+                    }
+                }
+            } else if (tab == 3 && viewModel.esSuperadmin) {
+                if (usuarios.isEmpty()) {
+                    Box(modifier = Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                        Text("No hay usuarios", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                } else {
+                    LazyColumn(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        items(usuarios, key = { it.id }) { u ->
+                            val esSuper = u.rol.equals("ADMIN", ignoreCase = true)
+                            Card(
+                                modifier = Modifier.fillMaxWidth(),
+                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(16.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(u.nombre, style = MaterialTheme.typography.titleMedium)
+                                        Text(u.email, style = MaterialTheme.typography.bodySmall)
+                                        Text(
+                                            "${u.rol} · ${u.perfil}",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = MaterialTheme.colorScheme.primary
+                                        )
+                                        if (u.autorizadoAdmin) {
+                                            Text(
+                                                "Admin autorizado",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = Color(0xFF43A047)
+                                            )
+                                        }
+                                    }
+                                    if (esSuper) {
+                                        Text(
+                                            "Superadmin",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = Color(0xFF43A047)
+                                        )
+                                    } else {
+                                        Switch(
+                                            checked = u.autorizadoAdmin,
+                                            onCheckedChange = { valor ->
+                                                coroutineScope.launch {
+                                                    when (val r = viewModel.autorizarAdmin(u.id, valor)) {
+                                                        is ApiResult.Ok -> {
+                                                            usuarios = usuarios.map {
+                                                                if (it.id == u.id) r.data else it
+                                                            }
+                                                            mensajeExito = if (valor) {
+                                                                "Admin autorizado"
+                                                            } else {
+                                                                "Admin revocado"
+                                                            }
+                                                        }
+                                                        is ApiResult.Error -> mensajeError = r.mensaje
+                                                    }
+                                                }
+                                            }
+                                        )
+                                    }
+                                }
                             }
                         }
                     }

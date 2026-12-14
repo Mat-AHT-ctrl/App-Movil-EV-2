@@ -102,11 +102,24 @@ interface ApiService {
     @GET("api/archivos")
     suspend fun listarArchivosRemotos(): List<ArchivoRemotoDto>
 
+    @GET("api/archivos/usuario/{usuarioId}")
+    suspend fun listarArchivosPorUsuario(@Path("usuarioId") usuarioId: String): List<ArchivoRemotoDto>
+
     @GET("api/archivos/{id}/contenido")
     suspend fun descargarArchivo(@Path("id") id: String): ResponseBody
 
     @DELETE("api/archivos/{id}")
     suspend fun eliminarArchivoRemoto(@Path("id") id: String)
+
+    // ---------- Usuarios (solo superadmin) ----------
+    @GET("api/usuarios")
+    suspend fun listarUsuarios(): List<UsuarioAdminDto>
+
+    @PATCH("api/usuarios/{id}/autorizar-admin")
+    suspend fun autorizarAdmin(
+        @Path("id") id: String,
+        @Body request: AutorizarAdminRequestDto
+    ): UsuarioAdminDto
 
     // ---------- Salud ----------
     @GET("api/health")
