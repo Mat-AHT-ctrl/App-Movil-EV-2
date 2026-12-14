@@ -1,7 +1,9 @@
 package com.example.myapplication
 
+import com.example.myapplication.data.remote.ArchivoRemotoDto
 import com.example.myapplication.data.remote.EstadoMapper
 import com.example.myapplication.data.remote.NotificacionDto
+import com.example.myapplication.data.remote.toArchivoLocal
 import com.example.myapplication.data.remote.ReservaRequestDto
 import com.example.myapplication.data.remote.toDto
 import com.example.myapplication.data.remote.toEntity
@@ -271,6 +273,50 @@ class ReglasNegocioTest {
     @Test
     fun mensajeOffline_errorDistinto_seMantiene() {
         assertEquals("Error interno", OfflineMensajes.deError("ERROR_INTERNO", "Error interno"))
+    }
+
+    @Test
+    fun archivoRemoto_aLocal_mantieneAutorFechaYEstado() {
+        val dto = ArchivoRemotoDto(
+            id = "a1",
+            usuarioId = "u1",
+            usuarioNombre = "Profesor de Aula",
+            reservaId = "r1",
+            nombre = "informe.pdf",
+            tipo = "PDF",
+            mimeType = "application/pdf",
+            tamano = 1234L,
+            fechaSubida = "2026-12-14T10:14:36.14"
+        )
+        val local = dto.toArchivoLocal()
+        assertEquals("informe.pdf", local.nombre)
+        assertEquals("PDF", local.tipo)
+        assertEquals("Profesor de Aula", local.subidoPor)
+        assertEquals("10:14 14/12/2026", local.fechaSubida)
+        assertEquals("a1", local.remotoId)
+        assertTrue(local.subido)
+    }
+
+    @Test
+    fun archivoRemoto_sinTipo_deduceExtension() {
+        val dto = ArchivoRemotoDto(id = "a2", nombre = "foto.jpg", tipo = null)
+        assertEquals("IMAGEN", dto.toArchivoLocal().tipo)
+    }
+
+    @Test
+    fun formatearFechaHoraIso_conMilisegundos() {
+        assertEquals("10:14 14/12/2026", DateTimeUtils.formatearFechaHoraIso("2026-12-14T10:14:36.14"))
+    }
+
+    @Test
+    fun formatearFechaHoraIso_sinMilisegundos() {
+        assertEquals("10:55 14/12/2026", DateTimeUtils.formatearFechaHoraIso("2026-12-14T10:55:54"))
+    }
+
+    @Test
+    fun formatearFechaHoraIso_invalidaONula() {
+        assertEquals("—", DateTimeUtils.formatearFechaHoraIso(null))
+        assertEquals("texto", DateTimeUtils.formatearFechaHoraIso("texto"))
     }
 
     @Test

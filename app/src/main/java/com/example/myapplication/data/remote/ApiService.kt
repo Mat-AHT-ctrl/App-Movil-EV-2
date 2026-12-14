@@ -1,10 +1,14 @@
 package com.example.myapplication.data.remote
 
+import okhttp3.MultipartBody
+import okhttp3.ResponseBody
 import retrofit2.http.Body
 import retrofit2.http.DELETE
 import retrofit2.http.GET
+import retrofit2.http.Multipart
 import retrofit2.http.PATCH
 import retrofit2.http.POST
+import retrofit2.http.Part
 import retrofit2.http.Path
 
 /**
@@ -83,6 +87,26 @@ interface ApiService {
 
     @PATCH("api/notificaciones/usuario/{usuarioId}/leer-todas")
     suspend fun marcarTodasLeidas(@Path("usuarioId") usuarioId: String)
+
+    // ---------- Archivos ----------
+    @Multipart
+    @POST("api/archivos")
+    suspend fun subirArchivo(
+        @Part file: MultipartBody.Part,
+        @Part("usuarioId") usuarioId: okhttp3.RequestBody,
+        @Part("usuarioNombre") usuarioNombre: okhttp3.RequestBody,
+        @Part("reservaId") reservaId: okhttp3.RequestBody,
+        @Part("tipo") tipo: okhttp3.RequestBody
+    ): ArchivoRemotoDto
+
+    @GET("api/archivos")
+    suspend fun listarArchivosRemotos(): List<ArchivoRemotoDto>
+
+    @GET("api/archivos/{id}/contenido")
+    suspend fun descargarArchivo(@Path("id") id: String): ResponseBody
+
+    @DELETE("api/archivos/{id}")
+    suspend fun eliminarArchivoRemoto(@Path("id") id: String)
 
     // ---------- Salud ----------
     @GET("api/health")

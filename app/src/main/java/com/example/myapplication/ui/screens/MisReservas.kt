@@ -19,6 +19,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.myapplication.data.remote.ApiResult
+import com.example.myapplication.model.ArchivoItem
 import com.example.myapplication.viewmodel.AppViewModel
 import com.example.myapplication.viewmodel.ReservaVista
 import kotlinx.coroutines.launch
@@ -42,6 +43,9 @@ fun MisReservas(
     var mensajeError by remember { mutableStateOf("") }
     var filtro by remember { mutableStateOf("Todas") }
     var reservaDetalle by remember { mutableStateOf<ReservaVista?>(null) }
+    var archivosDetalle by remember { mutableStateOf<List<ArchivoItem>>(emptyList()) }
+    var previewArchivo by remember { mutableStateOf<ArchivoItem?>(null) }
+    var visorArchivo by remember { mutableStateOf<ArchivoItem?>(null) }
     var reservaACancelar by remember { mutableStateOf<ReservaVista?>(null) }
     var cancelandoId by remember { mutableStateOf<String?>(null) }
 
@@ -63,7 +67,16 @@ fun MisReservas(
         !esAdmin || reserva.usuarioId == idUsuarioActual
 
     fun clave(reserva: ReservaVista): String =
-        reserva.idRemota ?: "local-${reserva.idLocal}"
+        reserva.claveReserva.ifBlank { reserva.idRemota ?: "local-${reserva.idLocal}" }
+
+    LaunchedEffect(reservaDetalle) {
+        val reserva = reservaDetalle
+        archivosDetalle = if (reserva != null) {
+            viewModel.getArchivosByReserva(clave(reserva))
+        } else {
+            emptyList()
+        }
+    }
 
     fun cancelar(reserva: ReservaVista) {
         cancelandoId = clave(reserva)
@@ -278,7 +291,7 @@ fun MisReservas(
             },
             text = {
                 Column {
-                    Text("Solicitante: ${reserva.solicitanteNombre.ifBlank { "—" }}")
+                    Text("Usuario: ${reserva.solicitanteNombre.ifBlank { "—" }}")
                     Text("Perfil/Cargo: ${reserva.perfilSolicitante.ifBlank { "—" }}")
                     Spacer(modifier = Modifier.height(8.dp))
                     Text("Fecha: ${reserva.fecha}")
@@ -287,6 +300,29 @@ fun MisReservas(
                     Text("Actividad: ${reserva.actividad.ifBlank { "—" }}")
                     Text("Curso/Grupo: ${reserva.cursoGrupo.ifBlank { "—" }}")
                     Text("Asistentes: ${reserva.asistentes}")
+
+                    if (archivosDetalle.isNotEmpty()) {
+                        Spacer(modifier = Modifier.height(12.dp))
+                        Text(
+                            text = "Archivos adjuntos:",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                        archivosDetalle.forEach { archivo ->
+                            TextButton(
+                                onClick = {
+                                    reservaDetalle = null
+                                    previewArchivo = archivo
+                                },
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text(
+                                    text = "${archivo.nombre} · Subido por: ${archivo.subidoPor.ifBlank { "—" }} · ${archivo.fechaSubida.ifBlank { "—" }}"
+                                )
+                            }
+                        }
+                    }
+
                     if (!reserva.justificacion.isNullOrBlank()) {
                         Spacer(modifier = Modifier.height(12.dp))
                         Surface(
@@ -354,5 +390,20 @@ fun MisReservas(
                 }
             }
         )
+    }
+
+    previewArchivo?.let { archivo ->
+        ArchivoPreview(
+            archivo = archivo,
+            onDismiss = { previewArchivo = null },
+            onAbrirVisor = {
+                visorArchivo = archivo
+                previewArchivo = null
+            }
+        )
+    }
+
+    visorArchivo?.let { archivo ->
+        VisorArchivo(archivo = archivo, onDismiss = { visorArchivo = null })
     }
 }

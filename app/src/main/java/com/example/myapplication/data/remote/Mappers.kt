@@ -1,8 +1,10 @@
 package com.example.myapplication.data.remote
 
+import com.example.myapplication.model.ArchivoItem
 import com.example.myapplication.model.Espacio
 import com.example.myapplication.model.NotificacionEntity
 import com.example.myapplication.model.Reserva
+import com.example.myapplication.utils.DateTimeUtils
 
 
 object EstadoMapper {
@@ -58,6 +60,7 @@ fun EspacioDto.toEspacio(): Espacio = Espacio(
 
 /** Reserva del backend -> entidad Room (espejo local). */
 fun ReservaDto.toReservaLocal(usuarioIdLocal: Int): Reserva = Reserva(
+    claveReserva = id,
     espacioId = espacioId,
     espacioNombre = espacioNombre,
     usuarioId = usuarioIdLocal,
@@ -72,6 +75,18 @@ fun ReservaDto.toReservaLocal(usuarioIdLocal: Int): Reserva = Reserva(
     cursoGrupo = cursoGrupo,
     asistentes = asistentes,
     observaciones = observaciones
+)
+
+/** Archivo remoto del backend -> fila local (sin contenido hasta descargarlo). */
+fun ArchivoRemotoDto.toArchivoLocal(): ArchivoItem = ArchivoItem(
+    nombre = nombre,
+    tipo = tipo ?: ArchivoItem.determinarTipo(nombre),
+    reservaId = reservaId ?: "",
+    subidoPor = usuarioNombre ?: "",
+    usuarioId = usuarioId ?: "",
+    fechaSubida = DateTimeUtils.formatearFechaHoraIso(fechaSubida),
+    remotoId = id,
+    subido = true
 )
 
 /** DTO del backend -> entidad Room de notificaciones. */

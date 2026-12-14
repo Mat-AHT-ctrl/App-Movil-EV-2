@@ -23,10 +23,18 @@ import com.example.myapplication.ui.theme.*
  */
 @Composable
 fun BadgeEstadoEspacio(estado: String, darkTheme: Boolean = false) {
-    val (bg, fg) = when (estado.uppercase()) {
+    // El backend usa EN_MANTENIMIENTO / FUERA_DE_SERVICIO, la UI muestra
+    // "Mantenimiento" / "Fuera de servicio": se normaliza a un único formato.
+    val clave = estado.trim().uppercase().replace(' ', '_').replace('-', '_')
+    val normalizado = when (clave) {
+        "MANTENIMIENTO", "EN_MANTENIMIENTO" -> "EN_MANTENIMIENTO"
+        "FUERA_DE_SERVICIO", "FUERA_SERVICIO" -> "FUERA_DE_SERVICIO"
+        else -> clave
+    }
+    val (bg, fg) = when (normalizado) {
         "DISPONIBLE" -> if (darkTheme) StatusGreenBgDark to StatusGreenFgDark else StatusGreenBgLight to StatusGreenFgLight
         "EN_MANTENIMIENTO" -> if (darkTheme) StatusAmberBgDark to StatusAmberFgDark else StatusAmberBgLight to StatusAmberFgLight
-        "FUERA_DE_SERVICIO" -> if (darkTheme) StatusGrayBgDark to StatusGrayFgDark else StatusGrayBgLight to StatusGrayFgLight
+        "FUERA_DE_SERVICIO" -> if (darkTheme) StatusRedBgDark to StatusRedFgDark else StatusRedBgLight to StatusRedFgLight
         else -> if (darkTheme) StatusBlueBgDark to StatusBlueFgDark else StatusBlueBgLight to StatusBlueFgLight
     }
     PillBadge(texto = estado.replaceFirstChar { it.uppercase() }, bg = bg, fg = fg, darkTheme = darkTheme)

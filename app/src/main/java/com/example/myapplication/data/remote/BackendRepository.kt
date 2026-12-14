@@ -2,6 +2,11 @@ package com.example.myapplication.data.remote
 
 import com.google.gson.Gson
 import com.google.gson.JsonSyntaxException
+import okhttp3.MultipartBody
+import okhttp3.RequestBody
+import okhttp3.ResponseBody
+import okhttp3.MediaType.Companion.toMediaTypeOrNull
+import okhttp3.RequestBody.Companion.toRequestBody
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import retrofit2.HttpException
@@ -128,6 +133,36 @@ class BackendRepository(
 
     suspend fun marcarTodasLeidas(usuarioId: String): ApiResult<Unit> =
         llamar { api.marcarTodasLeidas(usuarioId) }
+
+    // ---------- Archivos ----------
+
+    suspend fun subirArchivo(
+        parte: MultipartBody.Part,
+        usuarioId: String,
+        usuarioNombre: String,
+        reservaId: String,
+        tipo: String
+    ): ApiResult<ArchivoRemotoDto> = llamar {
+        api.subirArchivo(
+            file = parte,
+            usuarioId = usuarioId.toPlainBody(),
+            usuarioNombre = usuarioNombre.toPlainBody(),
+            reservaId = reservaId.toPlainBody(),
+            tipo = tipo.toPlainBody()
+        )
+    }
+
+    suspend fun listarArchivosRemotos(): ApiResult<List<ArchivoRemotoDto>> =
+        llamar { api.listarArchivosRemotos() }
+
+    suspend fun descargarArchivo(id: String): ApiResult<ResponseBody> =
+        llamar { api.descargarArchivo(id) }
+
+    suspend fun eliminarArchivoRemoto(id: String): ApiResult<Unit> =
+        llamar { api.eliminarArchivoRemoto(id) }
+
+    private fun String.toPlainBody(): RequestBody =
+        this.toRequestBody("text/plain".toMediaTypeOrNull())
 
     // ---------- API externa: feriados de Chile ----------
 

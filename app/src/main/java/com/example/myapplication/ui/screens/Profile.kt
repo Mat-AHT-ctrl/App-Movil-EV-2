@@ -120,9 +120,21 @@ fun Profile(
         Spacer(modifier = Modifier.height(24.dp))
 
         SettingRow(
+            icon = Icons.Default.Info,
+            title = "Seguir tema del celular",
+            subtitle = "Claro/oscuro según el sistema",
+            isToggle = true,
+            checked = viewModel.seguirTemaSistema,
+            onCheckedChange = { viewModel.cambiarSeguirTemaSistema(it) }
+        )
+        SettingRow(
             icon = Icons.Default.DarkMode,
-            title = "Modo oscuro",
-            subtitle = "Cambiar apariencia de la app",
+            title = "Modo oscuro manual",
+            subtitle = if (viewModel.seguirTemaSistema) {
+                "Desactiva 'Seguir tema del celular' para usar este ajuste"
+            } else {
+                "Cambiar apariencia de la app"
+            },
             isToggle = true,
             checked = viewModel.darkTheme,
             onCheckedChange = { viewModel.cambiarTema(it) }
@@ -131,7 +143,7 @@ fun Profile(
         SettingRow(
             icon = Icons.Default.Info,
             title = "Acerca de",
-            subtitle = "Versión 1.0",
+            subtitle = "Versión 1.1",
             onClick = { showAbout = true }
         )
 

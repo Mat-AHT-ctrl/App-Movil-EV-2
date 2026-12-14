@@ -20,6 +20,7 @@ import com.example.myapplication.data.remote.LoginResponseDto
 import com.example.myapplication.data.remote.NotificacionDto
 import com.example.myapplication.data.remote.ReservaDto
 import com.example.myapplication.data.remote.ReservaRequestDto
+import com.example.myapplication.data.remote.toArchivoLocal
 import com.example.myapplication.data.remote.toDto
 import com.example.myapplication.data.remote.toEntity
 import com.example.myapplication.data.remote.toEspacio
@@ -31,6 +32,12 @@ import com.example.myapplication.model.Reserva
 import com.example.myapplication.model.Usuario
 import com.example.myapplication.utils.NotificationHelper
 import com.google.gson.Gson
+import kotlinx.coroutines.flow.Flow
+import okhttp3.MediaType.Companion.toMediaTypeOrNull
+import okhttp3.MultipartBody
+import okhttp3.RequestBody.Companion.toRequestBody
+import java.time.LocalDateTime
+import java.time.format.DateTimeFormatter
 import kotlinx.coroutines.launch
 
 /** Resultado del login, para que la UI muestre el mensaje correcto. */
@@ -44,6 +51,7 @@ sealed interface LoginResult {
 data class ReservaVista(
     val idLocal: Int = 0,
     val idRemota: String? = null,
+    val claveReserva: String = "",
     val espacioId: String = "",
     val espacioNombre: String,
     val usuarioId: String = "",
@@ -97,8 +105,12 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     var modoOffline by mutableStateOf(false)
         private set
 
-    /** Tema oscuro activado o desactivado. Se persiste en SharedPreferences. */
+    /** Tema oscuro manual (se usa cuando NO se sigue el tema del sistema). */
     var darkTheme by mutableStateOf(false)
+        private set
+
+    /** Si es true, la app sigue el tema claro/oscuro del celular. */
+    var seguirTemaSistema by mutableStateOf(true)
         private set
 
     private val prefs: SharedPreferences by lazy {
@@ -122,8 +134,9 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 e.printStackTrace()
             }
         }
-        // Cargar preferencia de tema guardada
+        // Cargar preferencias de tema guardadas
         darkTheme = prefs.getBoolean("dark_theme", false)
+        seguirTemaSistema = prefs.getBoolean("seguir_tema_sistema", true)
         // Cargar sesión persistente (no resetea al girar el teléfono)
         cargarSesion()
     }
@@ -139,10 +152,20 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    /** Cambia el tema claro/oscuro y lo persiste. */
+    /** Cambia el tema manual y deja de seguir el tema del sistema. */
     fun cambiarTema(activado: Boolean) {
         darkTheme = activado
-        prefs.edit().putBoolean("dark_theme", activado).apply()
+        seguirTemaSistema = false
+        prefs.edit()
+            .putBoolean("dark_theme", activado)
+            .putBoolean("seguir_tema_sistema", false)
+            .apply()
+    }
+
+    /** Activa/desactiva seguir el tema claro/oscuro del celular. */
+    fun cambiarSeguirTemaSistema(activado: Boolean) {
+        seguirTemaSistema = activado
+        prefs.edit().putBoolean("seguir_tema_sistema", activado).apply()
     }
 
     /** API externa: si falla, seguimos considerando solo sábado/domingo. */
@@ -458,7 +481,8 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         actividad: String,
         cursoGrupo: String,
         asistentes: Int,
-        observaciones: String? = null
+        observaciones: String? = null,
+        reservaKey: String = ""
     ): ApiResult<ReservaDto> {
         val request = ReservaRequestDto(
             espacioId = espacioId,
@@ -481,6 +505,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             // Sin red: queda en Room y se reenvía cuando vuelva la conexión.
             val localId = database.reservaDao().insert(
                 Reserva(
+                    claveReserva = reservaKey,
                     espacioId = espacioId,
                     espacioNombre = espacioNombre,
                     usuarioId = usuarioLocalId(),
@@ -609,6 +634,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     private fun ReservaDto.aVista() = ReservaVista(
         idRemota = id,
+        claveReserva = id,
         espacioId = espacioId,
         espacioNombre = espacioNombre,
         usuarioId = usuarioId,
@@ -626,6 +652,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     private fun Reserva.aVista() = ReservaVista(
         idLocal = id,
+        claveReserva = claveReserva,
         espacioId = espacioId,
         espacioNombre = espacioNombre,
         usuarioId = usuarioId.toString(),
@@ -828,19 +855,147 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     val archivosFlow = database.archivoDao().getAllFlow()
 
+    fun subidorActual(): String =
+        usuarioRemoto?.nombre ?: _currentUser?.nombre ?: "Usuario del colegio"
+
+    fun usuarioActualId(): String =
+        usuarioRemoto?.id ?: _currentUser?.id?.toString() ?: ""
+
+    private fun fechaHoraActual(): String =
+        LocalDateTime.now().format(DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm"))
+
     fun insertArchivo(archivo: ArchivoItem) {
         viewModelScope.launch {
-            database.archivoDao().insert(archivo)
+            database.archivoDao().insert(
+                archivo.copy(
+                    subidoPor = archivo.subidoPor.ifBlank { subidorActual() },
+                    usuarioId = archivo.usuarioId.ifBlank { usuarioActualId() },
+                    fechaSubida = archivo.fechaSubida.ifBlank { fechaHoraActual() }
+                )
+            )
+            // Si hay red se sube al backend; si no, queda pendiente en Room.
+            subirArchivosPendientes()
         }
     }
+
+    suspend fun guardarArchivosParaReserva(reservaId: String, archivos: List<ArchivoItem>) {
+        val autor = subidorActual()
+        val uid = usuarioActualId()
+        val fecha = fechaHoraActual()
+        archivos.forEach { archivo ->
+            database.archivoDao().insert(
+                archivo.copy(
+                    reservaId = reservaId,
+                    subidoPor = autor,
+                    usuarioId = uid,
+                    fechaSubida = archivo.fechaSubida.ifBlank { fecha }
+                )
+            )
+        }
+    }
+
+    suspend fun getArchivosByReserva(reservaId: String): List<ArchivoItem> =
+        database.archivoDao().getByReserva(reservaId)
+
+    fun archivosPorReservaFlow(reservaId: String): Flow<List<ArchivoItem>> =
+        database.archivoDao().getByReservaFlow(reservaId)
 
     suspend fun getAllArchivos(): List<ArchivoItem> {
         return database.archivoDao().getAll()
     }
 
+    /** Sube al backend los archivos locales que aún no tienen copia remota. */
+    suspend fun subirArchivosPendientes(): Int {
+        val dao = database.archivoDao()
+        val ctx = getApplication<Application>()
+        var subidos = 0
+
+        for (archivo in dao.getNoSubidos()) {
+            val uri = archivo.uri?.let { android.net.Uri.parse(it) } ?: continue
+            val bytes = try {
+                ctx.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+            } catch (_: Exception) {
+                null
+            }
+            if (bytes == null || bytes.isEmpty()) continue
+
+            val mime = ctx.contentResolver.getType(uri) ?: "application/octet-stream"
+            val parte = MultipartBody.Part.createFormData(
+                "file",
+                archivo.nombre,
+                bytes.toRequestBody(mime.toMediaTypeOrNull())
+            )
+            when (val resultado = backend.subirArchivo(
+                parte = parte,
+                usuarioId = archivo.usuarioId.ifBlank { usuarioActualId() },
+                usuarioNombre = archivo.subidoPor.ifBlank { subidorActual() },
+                reservaId = archivo.reservaId,
+                tipo = archivo.tipo
+            )) {
+                is ApiResult.Ok -> {
+                    dao.update(archivo.copy(remotoId = resultado.data.id, subido = true))
+                    subidos++
+                }
+                is ApiResult.Error -> Unit // se reintenta en la próxima sincronización
+            }
+        }
+        return subidos
+    }
+
+    /** Trae los archivos que otros usuarios subieron al backend (visible para admin). */
+    suspend fun sincronizarArchivosRemotos() {
+        when (val resultado = backend.listarArchivosRemotos()) {
+            is ApiResult.Ok -> {
+                modoOffline = false
+                val dao = database.archivoDao()
+                resultado.data.forEach { remoto ->
+                    if (dao.getByRemotoId(remoto.id) == null) {
+                        dao.insert(remoto.toArchivoLocal())
+                    }
+                }
+            }
+            is ApiResult.Error -> Unit
+        }
+    }
+
+    /** Descarga el contenido remoto y lo deja disponible para el visor interno. */
+    suspend fun descargarArchivo(archivo: ArchivoItem): ArchivoItem? {
+        if (!archivo.uri.isNullOrBlank()) return archivo
+        if (archivo.remotoId.isBlank()) return null
+
+        return when (val resultado = backend.descargarArchivo(archivo.remotoId)) {
+            is ApiResult.Ok -> {
+                val ctx = getApplication<Application>()
+                val extension = archivo.nombre.substringAfterLast('.', "")
+                val nombreLocal = "desc_${archivo.id}" +
+                    if (extension.isBlank()) "" else ".$extension"
+                val destino = java.io.File(ctx.filesDir, nombreLocal)
+                try {
+                    resultado.data.byteStream().use { entrada ->
+                        destino.outputStream().use { salida -> entrada.copyTo(salida) }
+                    }
+                    val uri = androidx.core.content.FileProvider.getUriForFile(
+                        ctx,
+                        "${ctx.packageName}.fileprovider",
+                        destino
+                    )
+                    val actualizado = archivo.copy(uri = uri.toString())
+                    database.archivoDao().update(actualizado)
+                    actualizado
+                } catch (_: Exception) {
+                    null
+                }
+            }
+            is ApiResult.Error -> null
+        }
+    }
+
     suspend fun deleteArchivo(id: String) {
         database.archivoDao().delete(id)
     }
+
+    suspend fun eliminarArchivoRemoto(remotoId: String): ApiResult<Unit> =
+        backend.eliminarArchivoRemoto(remotoId)
 
     suspend fun crearUsuariosPredeterminados() {
         // Espejo local de las dos cuentas reales del backend, para que el

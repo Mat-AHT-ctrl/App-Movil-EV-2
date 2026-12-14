@@ -9,7 +9,13 @@ data class ArchivoItem(
     @PrimaryKey val id: String = UUID.randomUUID().toString(),
     val nombre: String,
     val uri: String? = null,
-    val tipo: String = "OTRO"
+    val tipo: String = "OTRO",
+    val reservaId: String = "",
+    val subidoPor: String = "",
+    val usuarioId: String = "",
+    val fechaSubida: String = "",
+    val remotoId: String = "",
+    val subido: Boolean = false
 ) {
     companion object {
         fun determinarTipo(nombreArchivo: String): String {

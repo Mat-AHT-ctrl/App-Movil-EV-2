@@ -44,6 +44,12 @@ fun File(
     var visorArchivo by remember { mutableStateOf<ArchivoItem?>(null) }
     var fotoPendiente by remember { mutableStateOf<JavaFile?>(null) }
 
+    LaunchedEffect(Unit) {
+        // Trae los archivos subidos por otros usuarios y reintenta los pendientes.
+        viewModel.sincronizarArchivosRemotos()
+        viewModel.subirArchivosPendientes()
+    }
+
     val openDocumentLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocument()
     ) { uri: Uri? ->
@@ -202,6 +208,12 @@ fun File(
                                     .clickable {
                                         if (archivo.uri != null) {
                                             selectedArchivo = archivo
+                                        } else {
+                                            // Copia remota sin descargar: se baja y se abre.
+                                            coroutineScope.launch {
+                                                val descargado = viewModel.descargarArchivo(archivo)
+                                                if (descargado != null) selectedArchivo = descargado
+                                            }
                                         }
                                     },
                                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
@@ -230,10 +242,43 @@ fun File(
                                             style = MaterialTheme.typography.bodySmall,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant
                                         )
+                                        Text(
+                                            text = "Subido por: ${archivo.subidoPor.ifBlank { "—" }}",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                        Text(
+                                            text = "Fecha: ${archivo.fechaSubida.ifBlank { "—" }}",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                        if (archivo.reservaId.isNotBlank()) {
+                                            Text(
+                                                text = "Reserva: ${archivo.reservaId}",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.primary
+                                            )
+                                        }
+                                        if (!archivo.subido) {
+                                            Text(
+                                                text = "Pendiente de subida",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.error
+                                            )
+                                        } else if (archivo.uri == null) {
+                                            Text(
+                                                text = "En el servidor · toca para descargar",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.primary
+                                            )
+                                        }
                                     }
                                     IconButton(
                                         onClick = {
                                             coroutineScope.launch {
+                                                if (archivo.remotoId.isNotBlank()) {
+                                                    viewModel.eliminarArchivoRemoto(archivo.remotoId)
+                                                }
                                                 viewModel.deleteArchivo(archivo.id)
                                                 val uri = archivo.uri?.let { Uri.parse(it) }
                                                 if (uri != null && uri.authority == "${context.packageName}.fileprovider") {

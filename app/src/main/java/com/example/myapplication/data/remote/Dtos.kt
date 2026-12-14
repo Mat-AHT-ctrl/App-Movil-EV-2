@@ -46,6 +46,20 @@ data class ChangePasswordRequestDto(
     val nuevaPassword: String
 )
 
+// ---------- Archivos ----------
+
+data class ArchivoRemotoDto(
+    val id: String,
+    val usuarioId: String? = null,
+    val usuarioNombre: String? = null,
+    val reservaId: String? = null,
+    val nombre: String,
+    val tipo: String? = null,
+    val mimeType: String? = null,
+    val tamano: Long? = null,
+    val fechaSubida: String? = null
+)
+
 // ---------- Espacios ----------
 
 data class EspacioDto(

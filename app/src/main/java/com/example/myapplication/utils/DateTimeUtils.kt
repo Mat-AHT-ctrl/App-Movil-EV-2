@@ -2,7 +2,10 @@ package com.example.myapplication.utils
 
 import java.time.DayOfWeek
 import java.time.LocalDate
+import java.time.LocalDateTime
 import java.time.LocalTime
+import java.time.OffsetDateTime
+import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 
 object DateTimeUtils {
@@ -25,6 +28,28 @@ object DateTimeUtils {
 
     fun formatearHora(hora: String): String {
         return LocalTime.parse(hora).format(horaFormatter)
+    }
+
+    /** ISO-8601 del backend -> "HH:mm dd/MM/yyyy" para la UI. */
+    fun formatearFechaHoraIso(iso: String?): String {
+        if (iso.isNullOrBlank()) return "—"
+        val valor = iso.trim()
+        val salida = DateTimeFormatter.ofPattern("HH:mm dd/MM/yyyy")
+        return try {
+            if (!valor.contains("T")) {
+                valor
+            } else {
+                val texto = valor.replace("Z", "+00:00")
+                val fechaHora = try {
+                    OffsetDateTime.parse(texto).toLocalDateTime()
+                } catch (_: Exception) {
+                    LocalDateTime.parse(valor)
+                }
+                fechaHora.format(salida)
+            }
+        } catch (_: Exception) {
+            valor
+        }
     }
 
     /** Genera bloques de 45 min basados en el horario de apertura y cierre del espacio. */

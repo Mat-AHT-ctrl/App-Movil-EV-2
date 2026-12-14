@@ -1,28 +1,36 @@
 package com.example.myapplication.ui.screens
 
-import androidx.compose.foundation.clickable
+import android.content.Intent
+import android.net.Uri
+import android.provider.OpenableColumns
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import androidx.core.content.FileProvider
 import com.example.myapplication.data.remote.ApiResult
 import com.example.myapplication.logic.OfflineMensajes
 import com.example.myapplication.logic.ValidadorReserva
+import com.example.myapplication.model.ArchivoItem
 import com.example.myapplication.model.Espacio
 import com.example.myapplication.utils.DateTimeUtils
 import com.example.myapplication.viewmodel.AppViewModel
 import kotlinx.coroutines.launch
 import java.time.LocalDate
+import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
+import java.io.File as JavaFile
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -33,6 +41,10 @@ fun Formulario(
     onVolver: () -> Unit
 ) {
     val coroutineScope = rememberCoroutineScope()
+    val context = LocalContext.current
+    val reservaKey = remember { "local-${System.currentTimeMillis()}" }
+    var adjuntos by remember { mutableStateOf<List<ArchivoItem>>(emptyList()) }
+    var fotoPendiente by remember { mutableStateOf<JavaFile?>(null) }
     var actividad by remember { mutableStateOf("") }
     var cursoGrupo by remember { mutableStateOf("") }
     var asistentes by remember { mutableStateOf("") }
@@ -47,6 +59,54 @@ fun Formulario(
     var enviando by remember { mutableStateOf(false) }
 
     val fechaDbFormatter = DateTimeFormatter.ofPattern("yyyy-MM-dd")
+
+    val documentoLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri: Uri? ->
+        if (uri != null) {
+            try {
+                context.contentResolver.takePersistableUriPermission(
+                    uri,
+                    Intent.FLAG_GRANT_READ_URI_PERMISSION
+                )
+            } catch (_: Exception) {}
+            val nombre = nombreDeUri(context, uri)
+            adjuntos = adjuntos + ArchivoItem(
+                nombre = nombre,
+                uri = uri.toString(),
+                tipo = ArchivoItem.determinarTipo(nombre),
+                reservaId = reservaKey,
+                subidoPor = viewModel.subidorActual(),
+                usuarioId = viewModel.usuarioActualId(),
+                fechaSubida = LocalDateTime.now().format(DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm"))
+            )
+        }
+    }
+
+    val camaraLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.TakePicture()
+    ) { exito ->
+        val archivoFoto = fotoPendiente
+        if (exito && archivoFoto != null && archivoFoto.exists() && archivoFoto.length() > 0) {
+            val uri = FileProvider.getUriForFile(
+                context,
+                "${context.packageName}.fileprovider",
+                archivoFoto
+            )
+            adjuntos = adjuntos + ArchivoItem(
+                nombre = archivoFoto.name,
+                uri = uri.toString(),
+                tipo = "IMAGEN",
+                reservaId = reservaKey,
+                subidoPor = viewModel.subidorActual(),
+                usuarioId = viewModel.usuarioActualId(),
+                fechaSubida = LocalDateTime.now().format(DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm"))
+            )
+        } else {
+            archivoFoto?.delete()
+        }
+        fotoPendiente = null
+    }
 
     Column(
         modifier = Modifier
@@ -121,6 +181,45 @@ fun Formulario(
         )
         Spacer(modifier = Modifier.height(8.dp))
 
+        Text(
+            text = "Adjuntos (opcional)",
+            style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.primary
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Button(onClick = { documentoLauncher.launch(arrayOf("*/*")) }) {
+                Text("Adjuntar archivo")
+            }
+            Button(onClick = {
+                var archivoFoto: JavaFile? = null
+                try {
+                    archivoFoto = JavaFile(context.filesDir, "foto_${System.currentTimeMillis()}.jpg")
+                    if (!archivoFoto.exists()) archivoFoto.createNewFile()
+                    fotoPendiente = archivoFoto
+                    val uri = FileProvider.getUriForFile(
+                        context,
+                        "${context.packageName}.fileprovider",
+                        archivoFoto
+                    )
+                    camaraLauncher.launch(uri)
+                } catch (_: Exception) {
+                    archivoFoto?.delete()
+                    fotoPendiente = null
+                }
+            }) {
+                Text("Tomar foto")
+            }
+        }
+        adjuntos.forEach { archivo ->
+            Text(
+                text = "${archivo.nombre} · ${archivo.subidoPor} · ${archivo.fechaSubida}",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+
+        Spacer(modifier = Modifier.height(8.dp))
+
         if (errorMensaje.isNotEmpty()) {
             Text(
                 text = errorMensaje,
@@ -171,8 +270,16 @@ fun Formulario(
                             actividad = actividad,
                             cursoGrupo = cursoGrupo,
                             asistentes = asistentes.toInt(),
-                            observaciones = null
+                            observaciones = null,
+                            reservaKey = reservaKey
                         )
+                        val claveFinal = when (resultado) {
+                            is ApiResult.Ok -> resultado.data.id
+                            is ApiResult.Error -> reservaKey
+                        }
+                        if (adjuntos.isNotEmpty()) {
+                            viewModel.guardarArchivosParaReserva(claveFinal, adjuntos)
+                        }
                         enviando = false
                         when (resultado) {
                             is ApiResult.Ok<*> -> {
@@ -219,4 +326,20 @@ fun Formulario(
             Text("Volver al detalle")
         }
     }
+}
+
+private fun nombreDeUri(context: android.content.Context, uri: Uri): String {
+    context.contentResolver.query(
+        uri,
+        arrayOf(OpenableColumns.DISPLAY_NAME),
+        null,
+        null,
+        null
+    )?.use { cursor ->
+        val indice = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+        if (indice >= 0 && cursor.moveToFirst()) {
+            return cursor.getString(indice)
+        }
+    }
+    return uri.lastPathSegment ?: "Archivo"
 }

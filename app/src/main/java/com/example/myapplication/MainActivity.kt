@@ -18,6 +18,7 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -42,6 +43,7 @@ import com.example.myapplication.ui.screens.MisReservas
 import com.example.myapplication.ui.screens.Profile
 import com.example.myapplication.ui.screens.Register
 import com.example.myapplication.ui.theme.MyApplicationTheme
+import com.example.myapplication.utils.DateTimeUtils
 import com.example.myapplication.viewmodel.AppViewModel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -57,7 +59,11 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         setContent {
             MyApplicationTheme(
-                darkTheme = viewModel.darkTheme
+                darkTheme = if (viewModel.seguirTemaSistema) {
+                    isSystemInDarkTheme()
+                } else {
+                    viewModel.darkTheme
+                }
             ) {
                 MainAppNavigator(viewModel)
             }
@@ -80,6 +86,7 @@ fun MainAppNavigator(viewModel: AppViewModel) {
 
     LaunchedEffect(viewModel.currentScreen) {
         viewModel.sincronizarPendientes()
+        viewModel.subirArchivosPendientes()
         viewModel.cargarNotificaciones()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
             !permisoNotificacionesSolicitado &&
@@ -335,7 +342,7 @@ fun MainAppNavigator(viewModel: AppViewModel) {
                                     )
                                     if (!notif.fechaEnvio.isNullOrBlank()) {
                                         Text(
-                                            text = notif.fechaEnvio,
+                                            text = DateTimeUtils.formatearFechaHoraIso(notif.fechaEnvio),
                                             style = MaterialTheme.typography.labelSmall,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant
                                         )
