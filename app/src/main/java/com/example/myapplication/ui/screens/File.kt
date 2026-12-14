@@ -41,7 +41,13 @@ fun File(
 ) {
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
-    val archivos by viewModel.archivosFlow.collectAsState(initial = emptyList())
+    val archivosTodos by viewModel.archivosFlow.collectAsState(initial = emptyList())
+    // El admin ve todo; cada usuario, solo lo suyo (aunque compartan el celular).
+    val archivos = if (viewModel.esAdmin) {
+        archivosTodos
+    } else {
+        archivosTodos.filter { it.usuarioId == viewModel.usuarioActualId() }
+    }
     var selectedArchivo by remember { mutableStateOf<ArchivoItem?>(null) }
     var visorArchivo by remember { mutableStateOf<ArchivoItem?>(null) }
     var fotoPendiente by remember { mutableStateOf<JavaFile?>(null) }

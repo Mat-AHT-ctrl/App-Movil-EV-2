@@ -6,7 +6,9 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Refresh
@@ -56,6 +58,15 @@ fun MisReservas(
             loading = true
             mensajeError = ""
             reservas = viewModel.obtenerHistorialReservas()
+
+            // Si venimos de una notificación, abre esa reserva.
+            val destino = viewModel.reservaDestino
+            if (destino != null) {
+                reservaDetalle = reservas.firstOrNull {
+                    it.idRemota == destino || it.claveReserva == destino
+                }
+                viewModel.consumirReservaDestino()
+            }
             loading = false
         }
     }
@@ -131,6 +142,8 @@ fun MisReservas(
                 text = if (esAdmin) "Historial Global de Reservas" else "Mi Historial de Reservas",
                 style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f)
             )
             IconButton(onClick = { recargar() }) {
@@ -298,7 +311,11 @@ fun MisReservas(
                 }
             },
             text = {
-                Column {
+                Column(
+                    modifier = Modifier
+                        .heightIn(max = 420.dp)
+                        .verticalScroll(rememberScrollState())
+                ) {
                     Text("Usuario: ${reserva.solicitanteNombre.ifBlank { "—" }}")
                     Text("Perfil/Cargo: ${reserva.perfilSolicitante.ifBlank { "—" }}")
                     Spacer(modifier = Modifier.height(8.dp))

@@ -68,9 +68,47 @@ public class ArchivoController {
     }
 
     @GetMapping("/usuario/{usuarioId}")
-    public List<Map<String, Object>> listarPorUsuario(@PathVariable String usuarioId) {
+    public List<Map<String, Object>> listarPorUsuario(
+        @PathVariable String usuarioId,
+        org.springframework.security.core.Authentication authentication
+    ) {
+        validarPropietario(usuarioId, authentication);
         return archivoRepository.findByUsuarioIdOrderByFechaSubidaDesc(usuarioId)
             .stream().map(this::datos).toList();
+    }
+
+    /** Cada usuario solo accede a lo suyo; el admin a todo. */
+    private com.marcela_paz.backend.security.UsuarioAutenticado principal(
+        org.springframework.security.core.Authentication authentication
+    ) {
+        return (com.marcela_paz.backend.security.UsuarioAutenticado) authentication.getPrincipal();
+    }
+
+    private void validarPropietario(
+        String usuarioId,
+        org.springframework.security.core.Authentication authentication
+    ) {
+        var principal = principal(authentication);
+        if (!principal.esAdmin() && !principal.id().equals(usuarioId)) {
+            throw new org.springframework.security.access.AccessDeniedException("No autorizado");
+        }
+    }
+
+    private void validarArchivoPropio(
+        ArchivoSubido archivo,
+        org.springframework.security.core.Authentication authentication
+    ) {
+        var principal = principal(authentication);
+        if (!principal.esAdmin() && !usuarioCoincide(archivo, principal)) {
+            throw new org.springframework.security.access.AccessDeniedException("No autorizado");
+        }
+    }
+
+    private boolean usuarioCoincide(
+        ArchivoSubido archivo,
+        com.marcela_paz.backend.security.UsuarioAutenticado principal
+    ) {
+        return archivo.getUsuarioId() != null && archivo.getUsuarioId().equals(principal.id());
     }
 
     @GetMapping("/reserva/{reservaId}")
@@ -81,9 +119,13 @@ public class ArchivoController {
 
     /** Bytes del archivo, para que la app lo descargue y lo abra en el visor. */
     @GetMapping("/{id}/contenido")
-    public ResponseEntity<byte[]> contenido(@PathVariable String id) {
+    public ResponseEntity<byte[]> contenido(
+        @PathVariable String id,
+        org.springframework.security.core.Authentication authentication
+    ) {
         ArchivoSubido archivo = archivoRepository.findById(id)
             .orElseThrow(() -> new IllegalArgumentException("ARCHIVO_NO_ENCONTRADO"));
+        validarArchivoPropio(archivo, authentication);
 
         String nombre = archivo.getNombre() == null ? "archivo" : archivo.getNombre();
         MediaType tipo;
@@ -102,10 +144,13 @@ public class ArchivoController {
     }
 
     @DeleteMapping("/{id}")
-    public ResponseEntity<Void> eliminar(@PathVariable String id) {
-        if (!archivoRepository.existsById(id)) {
-            throw new IllegalArgumentException("ARCHIVO_NO_ENCONTRADO");
-        }
+    public ResponseEntity<Void> eliminar(
+        @PathVariable String id,
+        org.springframework.security.core.Authentication authentication
+    ) {
+        ArchivoSubido archivo = archivoRepository.findById(id)
+            .orElseThrow(() -> new IllegalArgumentException("ARCHIVO_NO_ENCONTRADO"));
+        validarArchivoPropio(archivo, authentication);
         archivoRepository.deleteById(id);
         return ResponseEntity.noContent().build();
     }
