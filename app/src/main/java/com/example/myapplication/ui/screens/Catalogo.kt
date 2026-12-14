@@ -21,6 +21,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.example.myapplication.data.remote.ApiResult
+import com.example.myapplication.logic.OfflineMensajes
 import com.example.myapplication.model.Espacio
 import com.example.myapplication.ui.components.BadgeEstadoEspacio
 import com.example.myapplication.ui.components.TarjetaEspacio
@@ -53,7 +54,7 @@ fun Catalogo(
                 }
                 is ApiResult.Error -> {
                     loading = false
-                    errorMensaje = resultado.mensaje
+                    errorMensaje = OfflineMensajes.deError(resultado.codigo, resultado.mensaje)
                     // Fallback a Room local si el backend falla
                     espacios = viewModel.getAllEspacios()
                 }
@@ -127,32 +128,40 @@ fun Catalogo(
                     Text(text = "Mostrando espacios guardados localmente", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
-        } else if (errorMensaje.isNotEmpty()) {
-            Text(text = errorMensaje, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
-            Spacer(modifier = Modifier.height(8.dp))
-        } else if (loading) {
-            CircularProgressIndicator(modifier = Modifier.align(Alignment.CenterHorizontally))
-        } else if (espaciosFiltrados.isEmpty()) {
-            Box(modifier = Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                Text(
-                    text = "No se encontraron espacios con ese criterio.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
         } else {
-            LazyColumn(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                items(espaciosFiltrados, key = { it.id }) { espacio ->
-                    TarjetaEspacio(
-                        nombre = espacio.nombre,
-                        tipo = espacio.tipo,
-                        descripcion = espacio.descripcion,
-                        ubicacion = espacio.ubicacion,
-                        capacidad = espacio.capacidad,
-                        estado = espacio.estado,
-                        darkTheme = viewModel.darkTheme,
-                        onClick = { onEspacioSelected(espacio) }
+            if (errorMensaje.isNotEmpty()) {
+                Text(
+                    text = errorMensaje,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.bodyMedium
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+            }
+
+            if (loading) {
+                CircularProgressIndicator(modifier = Modifier.align(Alignment.CenterHorizontally))
+            } else if (espaciosFiltrados.isEmpty()) {
+                Box(modifier = Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                    Text(
+                        text = "No se encontraron espacios con ese criterio.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
+                }
+            } else {
+                LazyColumn(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    items(espaciosFiltrados, key = { it.id }) { espacio ->
+                        TarjetaEspacio(
+                            nombre = espacio.nombre,
+                            tipo = espacio.tipo,
+                            descripcion = espacio.descripcion,
+                            ubicacion = espacio.ubicacion,
+                            capacidad = espacio.capacidad,
+                            estado = espacio.estado,
+                            darkTheme = viewModel.darkTheme,
+                            onClick = { onEspacioSelected(espacio) }
+                        )
+                    }
                 }
             }
         }

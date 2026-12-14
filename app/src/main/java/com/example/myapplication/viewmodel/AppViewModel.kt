@@ -20,13 +20,17 @@ import com.example.myapplication.data.remote.LoginResponseDto
 import com.example.myapplication.data.remote.NotificacionDto
 import com.example.myapplication.data.remote.ReservaDto
 import com.example.myapplication.data.remote.ReservaRequestDto
+import com.example.myapplication.data.remote.toDto
+import com.example.myapplication.data.remote.toEntity
 import com.example.myapplication.data.remote.toEspacio
 import com.example.myapplication.data.remote.toReservaLocal
 import com.example.myapplication.model.ArchivoItem
 import com.example.myapplication.model.Espacio
+import com.example.myapplication.model.OperacionPendiente
 import com.example.myapplication.model.Reserva
 import com.example.myapplication.model.Usuario
 import com.example.myapplication.utils.NotificationHelper
+import com.google.gson.Gson
 import kotlinx.coroutines.launch
 
 /** Resultado del login, para que la UI muestre el mensaje correcto. */
@@ -62,6 +66,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private val backend = BackendRepository()
+    private val gson = Gson()
 
     var currentScreen by mutableStateOf("login")
     var espacioSeleccionado: Espacio? by mutableStateOf(null)
@@ -123,17 +128,14 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         cargarSesion()
     }
 
-    /** Marca todas las notificaciones del usuario como leídas. */
+    /** Marca todas como leídas: Room primero, backend después. */
     fun marcarTodasComoLeidas() {
         viewModelScope.launch {
             val usuarioId = usuarioRemoto?.id ?: return@launch
-            when (backend.marcarTodasLeidas(usuarioId)) {
-                is ApiResult.Ok -> {
-                    notificaciones = notificaciones.map { it.copy(leida = true) }
-                    conteoNoLeidas = 0L
-                }
-                is ApiResult.Error -> Unit
-            }
+            database.notificacionDao().marcarTodasComoLeidas(usuarioId)
+            notificaciones = notificaciones.map { it.copy(leida = true) }
+            conteoNoLeidas = 0L
+            backend.marcarTodasLeidas(usuarioId)
         }
     }
 
@@ -153,48 +155,60 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     // ===== NOTIFICACIONES =====
 
-    /** Carga notificaciones y el conteo de no leídas del usuario remoto. */
+    /** Carga notificaciones: primero Room, luego refresca desde el backend. */
     suspend fun cargarNotificaciones() {
         val usuarioId = usuarioRemoto?.id ?: return
+        val dao = database.notificacionDao()
+
+        // 1) Local primero: la campana funciona aunque no haya red.
+        val locales = dao.getByUsuario(usuarioId).map { it.toDto() }
+        notificaciones = locales
+        conteoNoLeidas = locales.count { !it.leida }.toLong()
+
+        // 2) Refresco remoto si hay conexión.
         when (val resultado = backend.listarNotificaciones(usuarioId)) {
             is ApiResult.Ok -> {
+                modoOffline = false
                 val datos = resultado.data
                 val nuevas = if (notificacionesInicializadas) {
                     datos.filter { !it.leida && it.id !in idsNotificacionesConocidos }
                 } else {
                     emptyList()
                 }
+                dao.deleteByUsuario(usuarioId)
+                dao.insertAll(datos.map { it.toEntity() })
                 notificaciones = datos
                 idsNotificacionesConocidos = datos.map { it.id }.toSet()
                 notificacionesInicializadas = true
                 nuevas.forEach { NotificationHelper.mostrar(getApplication(), it) }
             }
-            is ApiResult.Error -> Unit
+            is ApiResult.Error -> {
+                idsNotificacionesConocidos = locales.map { it.id }.toSet()
+                notificacionesInicializadas = true
+            }
         }
+
         when (val resultado = backend.contarNoLeidas(usuarioId)) {
             is ApiResult.Ok -> conteoNoLeidas = resultado.data
-            is ApiResult.Error -> Unit
+            is ApiResult.Error -> Unit // se conserva el conteo local calculado arriba
         }
     }
 
-    /** Marca una notificación como leída y actualiza el badge localmente. */
+    /** Marca una notificación como leída: Room primero, backend después. */
     fun marcarNotificacionLeida(id: String) {
         viewModelScope.launch {
-            when (val resultado = backend.marcarLeida(id)) {
-                is ApiResult.Ok -> {
-                    var eraNoLeida = false
-                    notificaciones = notificaciones.map { notif ->
-                        if (notif.id == id && !notif.leida) {
-                            eraNoLeida = true
-                            notif.copy(leida = true)
-                        } else notif
-                    }
-                    if (eraNoLeida) {
-                        conteoNoLeidas = (conteoNoLeidas - 1).coerceAtLeast(0L)
-                    }
-                }
-                is ApiResult.Error -> Unit
+            var eraNoLeida = false
+            notificaciones = notificaciones.map { notif ->
+                if (notif.id == id && !notif.leida) {
+                    eraNoLeida = true
+                    notif.copy(leida = true)
+                } else notif
             }
+            if (eraNoLeida) {
+                database.notificacionDao().marcarLeida(id)
+                conteoNoLeidas = (conteoNoLeidas - 1).coerceAtLeast(0L)
+            }
+            backend.marcarLeida(id)
         }
     }
 
@@ -446,23 +460,44 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         asistentes: Int,
         observaciones: String? = null
     ): ApiResult<ReservaDto> {
-        val resultado = backend.crearReserva(
-            ReservaRequestDto(
-                espacioId = espacioId,
-                espacioNombre = espacioNombre,
-                usuarioId = usuarioId,
-                solicitanteNombre = solicitanteNombre,
-                perfilSolicitante = perfilSolicitante,
-                fecha = fecha,
-                horaInicio = horaInicio,
-                horaTermino = horaTermino,
-                actividad = actividad,
-                cursoGrupo = cursoGrupo,
-                asistentes = asistentes,
-                observaciones = observaciones
-            )
+        val request = ReservaRequestDto(
+            espacioId = espacioId,
+            espacioNombre = espacioNombre,
+            usuarioId = usuarioId,
+            solicitanteNombre = solicitanteNombre,
+            perfilSolicitante = perfilSolicitante,
+            fecha = fecha,
+            horaInicio = horaInicio,
+            horaTermino = horaTermino,
+            actividad = actividad,
+            cursoGrupo = cursoGrupo,
+            asistentes = asistentes,
+            observaciones = observaciones
         )
-        if (resultado is ApiResult.Ok) guardarReservaLocal(resultado.data)
+        val resultado = backend.crearReserva(request)
+        if (resultado is ApiResult.Ok) {
+            guardarReservaLocal(resultado.data)
+        } else {
+            // Sin red: queda en Room y se reenvía cuando vuelva la conexión.
+            val localId = database.reservaDao().insert(
+                Reserva(
+                    espacioId = espacioId,
+                    espacioNombre = espacioNombre,
+                    usuarioId = usuarioLocalId(),
+                    solicitanteNombre = solicitanteNombre,
+                    perfilSolicitante = perfilSolicitante,
+                    fecha = fecha,
+                    horaInicio = horaInicio,
+                    horaTermino = horaTermino,
+                    actividad = actividad,
+                    cursoGrupo = cursoGrupo,
+                    asistentes = asistentes,
+                    observaciones = observaciones,
+                    estado = "Pendiente"
+                )
+            )
+            encolar("CREAR_RESERVA", request, localId)
+        }
         return resultado
     }
 
@@ -473,8 +508,101 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             database.espacioDao().update(
                 espacio.copy(estado = EstadoMapper.espacioDesdeBackend(estadoBackend))
             )
+        } else {
+            encolar(
+                "CAMBIAR_ESTADO_ESPACIO",
+                mapOf("espacioId" to espacio.id, "estado" to estadoBackend)
+            )
         }
         return resultado
+    }
+
+    // ===== COLA OFFLINE =====
+
+    private suspend fun encolar(tipo: String, payload: Any, entidadLocalId: Long? = null) {
+        database.operacionDao().insertar(
+            OperacionPendiente(
+                tipo = tipo,
+                payload = gson.toJson(payload),
+                entidadLocalId = entidadLocalId
+            )
+        )
+    }
+
+    suspend fun operacionesPendientes(): Int = database.operacionDao().contar()
+
+    /** Reenvía al backend las operaciones creadas sin conexión. */
+    @Suppress("UNCHECKED_CAST")
+    suspend fun sincronizarPendientes() {
+        for (op in database.operacionDao().todas()) {
+            val ok = when (op.tipo) {
+                "CREAR_RESERVA" -> {
+                    val request = gson.fromJson(op.payload, ReservaRequestDto::class.java)
+                    when (val r = backend.crearReserva(request)) {
+                        is ApiResult.Ok -> {
+                            guardarReservaLocal(r.data)
+                            true
+                        }
+                        is ApiResult.Error -> false
+                    }
+                }
+                "APROBAR" -> {
+                    val datos = gson.fromJson(op.payload, Map::class.java) as Map<String, String>
+                    when (val r = backend.aprobar(datos["id"] ?: "", datos["resueltoPor"] ?: "")) {
+                        is ApiResult.Ok -> {
+                            guardarReservaLocal(r.data)
+                            true
+                        }
+                        is ApiResult.Error -> false
+                    }
+                }
+                "RECHAZAR" -> {
+                    val datos = gson.fromJson(op.payload, Map::class.java) as Map<String, String>
+                    when (val r = backend.rechazar(
+                        datos["id"] ?: "",
+                        datos["justificacion"] ?: "",
+                        datos["resueltoPor"] ?: ""
+                    )) {
+                        is ApiResult.Ok -> {
+                            guardarReservaLocal(r.data)
+                            true
+                        }
+                        is ApiResult.Error -> false
+                    }
+                }
+                "CANCELAR" -> {
+                    val datos = gson.fromJson(op.payload, Map::class.java) as Map<String, String>
+                    when (val r = backend.cancelar(
+                        datos["id"] ?: "",
+                        datos["justificacion"] ?: "",
+                        datos["resueltoPor"] ?: ""
+                    )) {
+                        is ApiResult.Ok -> {
+                            guardarReservaLocal(r.data)
+                            true
+                        }
+                        is ApiResult.Error -> false
+                    }
+                }
+                "CREAR_BLOQUEO" -> {
+                    val request = gson.fromJson(op.payload, BloqueoRequestDto::class.java)
+                    backend.crearBloqueo(request) is ApiResult.Ok
+                }
+                "ELIMINAR_BLOQUEO" -> {
+                    val id = gson.fromJson(op.payload, String::class.java)
+                    backend.eliminarBloqueo(id) is ApiResult.Ok
+                }
+                "CAMBIAR_ESTADO_ESPACIO" -> {
+                    val datos = gson.fromJson(op.payload, Map::class.java) as Map<String, String>
+                    backend.cambiarEstadoEspacio(
+                        datos["espacioId"] ?: "",
+                        datos["estado"] ?: ""
+                    ) is ApiResult.Ok
+                }
+                else -> true // operación desconocida: se descarta
+            }
+            if (ok) database.operacionDao().borrar(op.id)
+        }
     }
 
     // ===== SINCRONIZACION API <-> ROOM =====
@@ -500,9 +628,15 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         idLocal = id,
         espacioId = espacioId,
         espacioNombre = espacioNombre,
+        usuarioId = usuarioId.toString(),
+        solicitanteNombre = solicitanteNombre,
+        perfilSolicitante = perfilSolicitante,
         fecha = fecha,
         horaInicio = horaInicio,
         horaTermino = horaTermino,
+        actividad = actividad,
+        cursoGrupo = cursoGrupo,
+        asistentes = asistentes,
         estado = estado,
         justificacion = justificacionRechazo
     )
@@ -582,19 +716,42 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             is ApiResult.Error -> ApiResult.Ok(database.reservaDao().getPendientes().map { it.aVista() })
         }
 
-    suspend fun aprobarReservaRemota(idRemota: String): ApiResult<ReservaDto> =
-        backend.aprobar(idRemota, usuarioRemoto?.id ?: _currentUser?.id.toString())
+    suspend fun aprobarReservaRemota(idRemota: String): ApiResult<ReservaDto> {
+        val resueltoPor = usuarioRemoto?.id ?: _currentUser?.id.toString()
+        val resultado = backend.aprobar(idRemota, resueltoPor)
+        if (resultado is ApiResult.Error) {
+            encolar("APROBAR", mapOf("id" to idRemota, "resueltoPor" to resueltoPor))
+        }
+        return resultado
+    }
 
-    suspend fun rechazarReservaRemota(idRemota: String, justificacion: String): ApiResult<ReservaDto> =
-        backend.rechazar(idRemota, justificacion, usuarioRemoto?.id ?: _currentUser?.id.toString())
+    suspend fun rechazarReservaRemota(idRemota: String, justificacion: String): ApiResult<ReservaDto> {
+        val resueltoPor = usuarioRemoto?.id ?: _currentUser?.id.toString()
+        val resultado = backend.rechazar(idRemota, justificacion, resueltoPor)
+        if (resultado is ApiResult.Error) {
+            encolar(
+                "RECHAZAR",
+                mapOf("id" to idRemota, "justificacion" to justificacion, "resueltoPor" to resueltoPor)
+            )
+        }
+        return resultado
+    }
 
     suspend fun cancelarReservaRemota(idRemota: String): ApiResult<ReservaDto> {
-        val resultado = backend.cancelar(
-            idRemota,
-            "Cancelada por el solicitante",
-            usuarioRemoto?.id ?: _currentUser?.id.toString()
-        )
-        if (resultado is ApiResult.Ok) guardarReservaLocal(resultado.data)
+        val resueltoPor = usuarioRemoto?.id ?: _currentUser?.id.toString()
+        val resultado = backend.cancelar(idRemota, "Cancelada por el solicitante", resueltoPor)
+        if (resultado is ApiResult.Ok) {
+            guardarReservaLocal(resultado.data)
+        } else {
+            encolar(
+                "CANCELAR",
+                mapOf(
+                    "id" to idRemota,
+                    "justificacion" to "Cancelada por el solicitante",
+                    "resueltoPor" to resueltoPor
+                )
+            )
+        }
         return resultado
     }
 
@@ -602,10 +759,17 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     suspend fun listarBloqueos(): ApiResult<List<BloqueoDto>> = backend.listarBloqueos()
 
-    suspend fun crearBloqueo(request: BloqueoRequestDto): ApiResult<BloqueoDto> =
-        backend.crearBloqueo(request)
+    suspend fun crearBloqueo(request: BloqueoRequestDto): ApiResult<BloqueoDto> {
+        val resultado = backend.crearBloqueo(request)
+        if (resultado is ApiResult.Error) encolar("CREAR_BLOQUEO", request)
+        return resultado
+    }
 
-    suspend fun eliminarBloqueo(id: String): ApiResult<Unit> = backend.eliminarBloqueo(id)
+    suspend fun eliminarBloqueo(id: String): ApiResult<Unit> {
+        val resultado = backend.eliminarBloqueo(id)
+        if (resultado is ApiResult.Error) encolar("ELIMINAR_BLOQUEO", id)
+        return resultado
+    }
 
     /**
      * Devuelve los tipos de espacio únicos disponibles para los filtros del catálogo.
@@ -679,17 +843,26 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     suspend fun crearUsuariosPredeterminados() {
-        // Se revisan una por una: si la app ya tenia las cuentas .edu,
-        // igual se agregan las .cl que existen en el backend.
+        // Espejo local de las dos cuentas reales del backend, para que el
+        // login funcione aunque no haya señal. Se conserva la contraseña ya
+        // guardada si el usuario la cambió; solo se rellena si está vacía.
         val cuentas = listOf(
-            Usuario(0, "Inspectoría General", "colegio.marcela.paz14@gmail.com", "Marcelapaz1", "admin"),
-            Usuario(0, "Profesor de Aula", "docente@colegio.cl", "123456", "profesor"),
-            Usuario(0, "Inspector Administrador", "admin@colegio.edu", "123456", "admin"),
-            Usuario(0, "Profesor Juan Pérez", "profesor@colegio.edu", "123456", "profesor")
+            Usuario(0, "Inspectoria General", "colegio.marcela.paz14@gmail.com", "Marcelapaz1", "admin"),
+            Usuario(0, "Profesor de Aula", "docente@colegio.cl", "123456", "profesor")
         )
+        val dao = database.usuarioDao()
         for (cuenta in cuentas) {
-            if (database.usuarioDao().getByEmail(cuenta.email) == null) {
-                database.usuarioDao().insert(cuenta)
+            val existente = dao.getByEmail(cuenta.email)
+            if (existente == null) {
+                dao.insert(cuenta)
+            } else {
+                dao.update(
+                    existente.copy(
+                        nombre = cuenta.nombre,
+                        rol = cuenta.rol,
+                        password = existente.password.ifBlank { cuenta.password }
+                    )
+                )
             }
         }
     }

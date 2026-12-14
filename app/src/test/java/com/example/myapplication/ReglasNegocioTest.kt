@@ -1,7 +1,15 @@
 package com.example.myapplication
 
 import com.example.myapplication.data.remote.EstadoMapper
+import com.example.myapplication.data.remote.NotificacionDto
+import com.example.myapplication.data.remote.ReservaRequestDto
+import com.example.myapplication.data.remote.toDto
+import com.example.myapplication.data.remote.toEntity
+import com.example.myapplication.logic.OfflineMensajes
 import com.example.myapplication.logic.ValidadorReserva
+import com.example.myapplication.model.NotificacionEntity
+import com.example.myapplication.model.OperacionPendiente
+import com.google.gson.Gson
 import com.example.myapplication.utils.DateTimeUtils
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -186,5 +194,89 @@ class ReglasNegocioTest {
     fun hayChoqueHorario_otroEspacio() {
         val reservas = listOf(Triple("1", "2026-11-27", "08:15"))
         assertFalse(ValidadorReserva.hayChoqueHorario("2", "2026-11-27", "08:15", reservas))
+    }
+
+    // ---------- Offline: mapper de notificaciones ----------
+
+    @Test
+    fun notificacionDto_aEntity_mantieneCampos() {
+        val dto = NotificacionDto(
+            id = "n1",
+            usuarioId = "u1",
+            titulo = "Reserva aprobada",
+            mensaje = "Tu reserva fue aprobada",
+            tipo = "APROBADA",
+            fechaEnvio = "2026-12-14T10:00:00",
+            leida = false,
+            reservaId = "r1"
+        )
+        assertEquals(dto, dto.toEntity().toDto())
+    }
+
+    @Test
+    fun notificacionEntity_aDto_respetaLeida() {
+        val entity = NotificacionEntity(
+            id = "n2",
+            usuarioId = "u1",
+            titulo = "Aviso",
+            mensaje = "Mensaje",
+            tipo = "SISTEMA",
+            leida = true
+        )
+        assertTrue(entity.toDto().leida)
+    }
+
+    // ---------- Offline: cola de operaciones ----------
+
+    @Test
+    fun payloadReserva_roundTripGson() {
+        val request = ReservaRequestDto(
+            espacioId = "1",
+            espacioNombre = "Laboratorio",
+            usuarioId = "u1",
+            solicitanteNombre = "Profesor",
+            perfilSolicitante = "DOCENTE",
+            fecha = "2026-12-15",
+            horaInicio = "08:15",
+            horaTermino = "09:00",
+            actividad = "Clase",
+            cursoGrupo = "3A",
+            asistentes = 10
+        )
+        val json = Gson().toJson(request)
+        assertEquals(request, Gson().fromJson(json, ReservaRequestDto::class.java))
+    }
+
+    @Test
+    fun operacionPendiente_guardaTipoYPayload() {
+        val op = OperacionPendiente(
+            tipo = "CREAR_RESERVA",
+            payload = "{\"espacioId\":\"1\"}",
+            entidadLocalId = 7L
+        )
+        assertEquals("CREAR_RESERVA", op.tipo)
+        assertEquals(7L, op.entidadLocalId)
+    }
+
+    // ---------- Offline: mensajes ----------
+
+    @Test
+    fun mensajeOffline_sinConexion() {
+        assertEquals(
+            "Modo offline · mostrando datos guardados en el dispositivo",
+            OfflineMensajes.deError("SIN_CONEXION", "No hay conexión con el servidor. Revisa tu internet.")
+        )
+    }
+
+    @Test
+    fun mensajeOffline_errorDistinto_seMantiene() {
+        assertEquals("Error interno", OfflineMensajes.deError("ERROR_INTERNO", "Error interno"))
+    }
+
+    @Test
+    fun esOffline_sinConexion() {
+        assertTrue(OfflineMensajes.esOffline("SIN_CONEXION"))
+        assertTrue(OfflineMensajes.esOffline("TIEMPO_AGOTADO"))
+        assertFalse(OfflineMensajes.esOffline("ERROR_INTERNO"))
     }
 }

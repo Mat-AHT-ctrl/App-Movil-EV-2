@@ -15,6 +15,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.myapplication.data.remote.ApiResult
+import com.example.myapplication.logic.OfflineMensajes
 import com.example.myapplication.logic.ValidadorReserva
 import com.example.myapplication.model.Espacio
 import com.example.myapplication.utils.DateTimeUtils
@@ -42,6 +43,7 @@ fun Formulario(
         )
     }
     var errorMensaje by remember { mutableStateOf("") }
+    var guardadoOffline by remember { mutableStateOf(false) }
     var enviando by remember { mutableStateOf(false) }
 
     val fechaDbFormatter = DateTimeFormatter.ofPattern("yyyy-MM-dd")
@@ -90,7 +92,7 @@ fun Formulario(
 
         OutlinedTextField(
             value = actividad,
-            onValueChange = { actividad = it; errorMensaje = "" },
+            onValueChange = { actividad = it; errorMensaje = ""; guardadoOffline = false },
             label = { Text("Actividad o Motivo *") },
             placeholder = { Text("Ej. Taller de lectura comprensiva") },
             singleLine = true,
@@ -100,7 +102,7 @@ fun Formulario(
 
         OutlinedTextField(
             value = cursoGrupo,
-            onValueChange = { cursoGrupo = it; errorMensaje = "" },
+            onValueChange = { cursoGrupo = it; errorMensaje = ""; guardadoOffline = false },
             label = { Text("Curso o Grupo (ej: 3° Medio A) *") },
             placeholder = { Text("Ej. 5° Básico A") },
             singleLine = true,
@@ -110,7 +112,7 @@ fun Formulario(
 
         OutlinedTextField(
             value = asistentes,
-            onValueChange = { asistentes = it; errorMensaje = "" },
+            onValueChange = { asistentes = it; errorMensaje = ""; guardadoOffline = false },
             label = { Text("Cantidad de Asistentes *") },
             placeholder = { Text("Ej. 25") },
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
@@ -123,6 +125,14 @@ fun Formulario(
             Text(
                 text = errorMensaje,
                 color = MaterialTheme.colorScheme.error,
+                style = MaterialTheme.typography.bodyMedium
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+        }
+        if (guardadoOffline) {
+            Text(
+                text = "Reserva guardada offline. Se sincronizará cuando vuelva la conexión.",
+                color = Color(0xFF2E7D32),
                 style = MaterialTheme.typography.bodyMedium
             )
             Spacer(modifier = Modifier.height(8.dp))
@@ -169,7 +179,15 @@ fun Formulario(
                                 onEnviarSolicitud()
                             }
                             is ApiResult.Error -> {
-                                errorMensaje = resultado.mensaje
+                                if (OfflineMensajes.esOffline(resultado.codigo)) {
+                                    guardadoOffline = true
+                                    errorMensaje = ""
+                                } else {
+                                    errorMensaje = OfflineMensajes.deError(
+                                        resultado.codigo,
+                                        resultado.mensaje
+                                    )
+                                }
                             }
                         }
                     }

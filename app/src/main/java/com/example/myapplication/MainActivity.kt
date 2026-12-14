@@ -79,6 +79,7 @@ fun MainAppNavigator(viewModel: AppViewModel) {
     ) { /* El usuario decide; la app sigue funcionando igual. */ }
 
     LaunchedEffect(viewModel.currentScreen) {
+        viewModel.sincronizarPendientes()
         viewModel.cargarNotificaciones()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
             !permisoNotificacionesSolicitado &&

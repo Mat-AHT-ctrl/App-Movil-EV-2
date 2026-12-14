@@ -199,7 +199,7 @@ fun DetalleEspacioScreen(
                     val esHabil = DateTimeUtils.esDiaHabil(dia, viewModel.feriadosChile) &&
                         !dia.isBefore(DateTimeUtils.fechaMinimaHabil(viewModel.feriadosChile))
                     val seleccionado = dia == fechaSeleccionada
-                    val nombreDia = dia.dayOfWeek.getDisplayName(TextStyle.SHORT, Locale("es", "CL"))
+                    val nombreDia = dia.dayOfWeek.getDisplayName(TextStyle.SHORT, Locale.forLanguageTag("es-CL"))
                         .replaceFirstChar { it.uppercase() }
 
                     Surface(

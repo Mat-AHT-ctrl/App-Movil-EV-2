@@ -26,5 +26,11 @@ data class Reserva(
     val horaInicio: String,
     val horaTermino: String,
     val estado: String = "Pendiente",
-    val justificacionRechazo: String? = null
+    val justificacionRechazo: String? = null,
+    val solicitanteNombre: String = "",
+    val perfilSolicitante: String = "",
+    val actividad: String = "",
+    val cursoGrupo: String = "",
+    val asistentes: Int = 0,
+    val observaciones: String? = null
 )
