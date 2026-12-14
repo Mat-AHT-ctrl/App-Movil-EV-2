@@ -149,8 +149,10 @@ public class AuthController {
                 .usado(false)
                 .build());
 
-            boolean enviado = mailService.enviarCodigo(email, codigo);
-            if (!enviado && resetDemo) {
+            if (mailService.configurado()) {
+                // Envío en segundo plano: la respuesta no espera al SMTP.
+                mailService.enviarCodigo(email, codigo);
+            } else if (resetDemo) {
                 // Sin SMTP configurado: solo en modo demo se muestra el código.
                 respuesta.put("codigoDemo", codigo);
             }
