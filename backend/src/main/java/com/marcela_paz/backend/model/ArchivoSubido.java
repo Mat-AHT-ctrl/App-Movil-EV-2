@@ -52,7 +52,8 @@ public class ArchivoSubido {
     @Column(name = "fecha_subida")
     private LocalDateTime fechaSubida;
 
-    @Lob
+
+    @org.hibernate.annotations.JdbcTypeCode(org.hibernate.type.SqlTypes.VARBINARY)
     @Column(name = "contenido")
     private byte[] contenido;
 }

@@ -21,6 +21,7 @@ import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.automirrored.filled.InsertDriveFile
 import androidx.compose.material.icons.filled.PictureAsPdf
 import androidx.compose.material3.*
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -32,6 +33,7 @@ import com.example.myapplication.viewmodel.AppViewModel
 import kotlinx.coroutines.launch
 import java.io.File as JavaFile
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun File(
     viewModel: AppViewModel,
@@ -43,12 +45,19 @@ fun File(
     var selectedArchivo by remember { mutableStateOf<ArchivoItem?>(null) }
     var visorArchivo by remember { mutableStateOf<ArchivoItem?>(null) }
     var fotoPendiente by remember { mutableStateOf<JavaFile?>(null) }
+    var refrescando by remember { mutableStateOf(false) }
 
-    LaunchedEffect(Unit) {
-        // Trae los archivos subidos por otros usuarios y reintenta los pendientes.
-        viewModel.sincronizarArchivosRemotos()
-        viewModel.subirArchivosPendientes()
+    fun refrescar() {
+        coroutineScope.launch {
+            refrescando = true
+            // Trae los archivos subidos por otros usuarios y reintenta los pendientes.
+            viewModel.sincronizarArchivosRemotos()
+            viewModel.subirArchivosPendientes()
+            refrescando = false
+        }
     }
+
+    LaunchedEffect(Unit) { refrescar() }
 
     val openDocumentLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocument()
@@ -152,25 +161,21 @@ fun File(
                 .fillMaxSize()
                 .padding(paddingValues)
         ) {
+            PullToRefreshBox(
+                isRefreshing = refrescando,
+                onRefresh = { refrescar() },
+                modifier = Modifier.fillMaxSize()
+            ) {
             Column(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(16.dp)
+                    .padding(horizontal = 16.dp, vertical = 4.dp)
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = "Archivos Escolares",
-                        style = MaterialTheme.typography.headlineMedium,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                    Spacer(modifier = Modifier.weight(1f))
-                    Button(onClick = onBack) {
-                        Text("Volver")
-                    }
-                }
+                Text(
+                    text = "Archivos Escolares",
+                    style = MaterialTheme.typography.headlineMedium,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
 
                 Spacer(modifier = Modifier.height(16.dp))
 
@@ -302,6 +307,7 @@ fun File(
                         }
                     }
                 }
+            }
             }
 
             if (selectedArchivo != null) {
