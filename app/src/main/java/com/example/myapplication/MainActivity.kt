@@ -1,6 +1,7 @@
 package com.example.myapplication
 
 import android.Manifest
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
@@ -57,6 +58,8 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        // Si se abrió tocando una notificación, lleva a esa reserva.
+        intent?.getStringExtra("reservaId")?.let { viewModel.abrirReserva(it) }
         setContent {
             MyApplicationTheme(
                 darkTheme = if (viewModel.seguirTemaSistema) {
@@ -69,9 +72,16 @@ class MainActivity : ComponentActivity() {
             }
         }
     }
+
+    /** La app ya estaba abierta y el usuario tocó otra notificación. */
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        intent.getStringExtra("reservaId")?.let { viewModel.abrirReserva(it) }
+    }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun MainAppNavigator(viewModel: AppViewModel) {
     val context = LocalContext.current
@@ -163,33 +173,33 @@ fun MainAppNavigator(viewModel: AppViewModel) {
                 NavigationBar {
                     NavigationBarItem(
                         icon = { Text("🏠") },
-                        label = { Text("Catálogo") },
+                        label = { Text("Catálogo", maxLines = 1) },
                         selected = viewModel.currentScreen == "catalogo",
                         onClick = { viewModel.currentScreen = "catalogo" }
                     )
                     if (viewModel.esAdmin) {
                         NavigationBarItem(
                             icon = { Text("📋") },
-                            label = { Text("Admin") },
+                            label = { Text("Admin", maxLines = 1) },
                             selected = viewModel.currentScreen == "admin",
                             onClick = { viewModel.currentScreen = "admin" }
                         )
                     }
                     NavigationBarItem(
                         icon = { Text("📁") },
-                        label = { Text("Mis Reservas") },
+                        label = { Text("Reservas", maxLines = 1) },
                         selected = viewModel.currentScreen == "misReservas",
                         onClick = { viewModel.currentScreen = "misReservas" }
                     )
                     NavigationBarItem(
                         icon = { Text("📄") },
-                        label = { Text("Archivos") },
+                        label = { Text("Archivos", maxLines = 1) },
                         selected = viewModel.currentScreen == "files",
                         onClick = { viewModel.currentScreen = "files" }
                     )
                     NavigationBarItem(
                         icon = { Text("👤") },
-                        label = { Text("Perfil") },
+                        label = { Text("Perfil", maxLines = 1) },
                         selected = viewModel.currentScreen == "perfil",
                         onClick = { viewModel.currentScreen = "perfil" }
                     )
@@ -326,6 +336,11 @@ fun MainAppNavigator(viewModel: AppViewModel) {
                                     .padding(vertical = 4.dp)
                                     .clickable {
                                         if (!notif.leida) viewModel.marcarNotificacionLeida(notif.id)
+                                        val reservaId = notif.reservaId
+                                        if (!reservaId.isNullOrBlank()) {
+                                            mostrarNotificaciones = false
+                                            viewModel.abrirReserva(reservaId)
+                                        }
                                     }
                             ) {
                                 Column(modifier = Modifier.padding(12.dp)) {
@@ -361,19 +376,23 @@ fun MainAppNavigator(viewModel: AppViewModel) {
                 }
             },
             confirmButton = {
-                TextButton(onClick = { mostrarNotificaciones = false }) {
-                    Text("Cerrar")
-                }
-            },
-            dismissButton = {
-                Row {
+                // FlowRow: si el celular es angosto, los botones bajan de línea
+                // en vez de cortar el texto.
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End,
+                    verticalArrangement = Arrangement.spacedBy((-8).dp)
+                ) {
                     TextButton(onClick = { viewModel.marcarTodasComoLeidas() }) {
-                        Text("Marcar todas como leídas")
+                        Text("Marcar leídas")
                     }
-                    TextButton(onClick = {
-                        coroutineScope.launch { viewModel.cargarNotificaciones() }
-                    }) {
+                    TextButton(
+                        onClick = { coroutineScope.launch { viewModel.cargarNotificaciones() } }
+                    ) {
                         Text("Actualizar")
+                    }
+                    TextButton(onClick = { mostrarNotificaciones = false }) {
+                        Text("Cerrar")
                     }
                 }
             }

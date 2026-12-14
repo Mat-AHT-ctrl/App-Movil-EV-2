@@ -3,7 +3,9 @@ package com.example.myapplication.utils
 import android.Manifest
 import android.app.NotificationChannel
 import android.app.NotificationManager
+import android.app.PendingIntent
 import android.content.Context
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import androidx.core.app.NotificationCompat
@@ -43,12 +45,24 @@ object NotificationHelper {
             return
         }
 
+        // Al tocar la notificación se abre la app.
+        val abrirApp = PendingIntent.getActivity(
+            context,
+            notificacion.id.hashCode(),
+            Intent(context, com.example.myapplication.MainActivity::class.java).apply {
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                putExtra("reservaId", notificacion.reservaId)
+            },
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
         val aviso = NotificationCompat.Builder(context, CANAL_ID)
             .setSmallIcon(R.drawable.ic_launcher_foreground)
             .setContentTitle(notificacion.titulo)
             .setContentText(notificacion.mensaje)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setCategory(NotificationCompat.CATEGORY_MESSAGE)
+            .setContentIntent(abrirApp)
             .setAutoCancel(true)
             .build()
 
