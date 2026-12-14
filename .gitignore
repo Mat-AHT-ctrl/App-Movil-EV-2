@@ -24,6 +24,10 @@ keystore.properties
 *secret*
 .env
 .env.*
+# Artefactos de entrega y credenciales locales del backend
+*.apk
+*.aab
+backend/src/main/resources/application-local.properties
 
 # ==========================================
 # Base de datos local H2 (Desarrollo)

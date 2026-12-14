@@ -31,13 +31,42 @@ public class AuthController {
     @Autowired
     private UsuarioRepository usuarioRepository;
 
+    @Autowired
+    private com.marcela_paz.backend.security.JwtService jwtService;
+
+    @Autowired
+    private com.marcela_paz.backend.service.MailService mailService;
+
     private final PasswordEncoder passwordEncoder = new BCryptPasswordEncoder();
     private final SecureRandom random = new SecureRandom();
 
+    /** true = devuelve el código en la respuesta (solo demo/local). */
+    @org.springframework.beans.factory.annotation.Value("${app.reset.demo:true}")
+    private boolean resetDemo;
+
+    private static final int MAX_SOLICITUDES = 5;
+    private static final int MAX_INTENTOS_CODIGO = 5;
+    private static final Duration VENTANA = Duration.ofMinutes(15);
+
     /** Códigos de recuperación en memoria, vigentes por 15 minutos. */
     private final ConcurrentHashMap<String, CodigoVigente> codigos = new ConcurrentHashMap<>();
+    private final ConcurrentHashMap<String, Limite> solicitudes = new ConcurrentHashMap<>();
+    private final ConcurrentHashMap<String, Integer> fallosCodigo = new ConcurrentHashMap<>();
 
     private record CodigoVigente(String codigo, Instant expira) { }
+    private record Limite(int cuenta, Instant inicio) { }
+
+    /** Devuelve true si el email superó las solicitudes permitidas en la ventana. */
+    private boolean excedeSolicitudes(String email) {
+        Limite actual = solicitudes.compute(email, (k, v) -> {
+            Instant ahora = Instant.now();
+            if (v == null || ahora.isAfter(v.inicio().plus(VENTANA))) {
+                return new Limite(1, ahora);
+            }
+            return new Limite(v.cuenta() + 1, v.inicio());
+        });
+        return actual.cuenta() > MAX_SOLICITUDES;
+    }
 
     @PostMapping("/login")
     public ResponseEntity<?> login(@RequestBody LoginRequest request) {
@@ -48,13 +77,14 @@ public class AuthController {
             throw new IllegalArgumentException("CREDENCIALES_INVALIDAS");
         }
 
-        return ResponseEntity.ok(datosUsuario(usuario));
+        Map<String, Object> datos = datosUsuario(usuario);
+        datos.put("token", jwtService.generar(usuario));
+        return ResponseEntity.ok(datos);
     }
 
-    /** Compatible con contraseñas antiguas en texto plano y nuevas con BCrypt. */
+    /** Solo acepta contraseñas guardadas con BCrypt (DataInitializer migra las antiguas). */
     private boolean coincidePassword(String enviada, String guardada) {
         if (enviada == null || guardada == null) return false;
-        if (guardada.equals(enviada)) return true;
         return guardada.startsWith("$2") && passwordEncoder.matches(enviada, guardada);
     }
 
@@ -88,25 +118,45 @@ public class AuthController {
         return ResponseEntity.ok(datosUsuario(usuario));
     }
 
-    /** Paso 1: genera un código de 6 dígitos vigente 15 minutos. */
+    /**
+     * Paso 1: genera un código de 6 dígitos vigente 15 minutos.
+     * Responde siempre lo mismo para no revelar si el correo existe.
+     */
     @PostMapping("/forgot-password")
     public ResponseEntity<?> forgotPassword(@RequestBody ForgotPasswordRequest request) {
         String email = normalizar(request.email());
 
-        if (email.isEmpty() || usuarioRepository.findByEmail(email).isEmpty()) {
-            return ResponseEntity.status(HttpStatus.NOT_FOUND)
+        if (email.isEmpty()) {
+            return respuestaGenericaReset();
+        }
+        if (excedeSolicitudes(email)) {
+            return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS)
                 .body(new ErrorResponse(
-                    "USUARIO_NO_ENCONTRADO",
-                    "No existe una cuenta con ese correo."
+                    "DEMASIADOS_INTENTOS",
+                    "Demasiados intentos. Intenta nuevamente en 15 minutos."
                 ));
         }
 
-        String codigo = String.valueOf(100000 + random.nextInt(900000));
-        codigos.put(email, new CodigoVigente(codigo, Instant.now().plus(Duration.ofMinutes(15))));
-
         Map<String, Object> respuesta = new HashMap<>();
-        respuesta.put("mensaje", "Código generado");
-        respuesta.put("codigoDemo", codigo);
+        respuesta.put("mensaje", "Si el correo existe, recibirás un código de recuperación.");
+
+        if (usuarioRepository.findByEmail(email).isPresent()) {
+            String codigo = String.valueOf(100000 + random.nextInt(900000));
+            codigos.put(email, new CodigoVigente(codigo, Instant.now().plus(VENTANA)));
+            fallosCodigo.remove(email);
+
+            boolean enviado = mailService.enviarCodigo(email, codigo);
+            if (!enviado && resetDemo) {
+                // Sin SMTP configurado: solo en modo demo se muestra el código.
+                respuesta.put("codigoDemo", codigo);
+            }
+        }
+        return ResponseEntity.ok(respuesta);
+    }
+
+    private ResponseEntity<?> respuestaGenericaReset() {
+        Map<String, Object> respuesta = new HashMap<>();
+        respuesta.put("mensaje", "Si el correo existe, recibirás un código de recuperación.");
         return ResponseEntity.ok(respuesta);
     }
 

@@ -5,7 +5,10 @@ import com.marcela_paz.backend.dto.ReservaRequest;
 import com.marcela_paz.backend.model.Reserva;
 import com.marcela_paz.backend.model.Usuario;
 import com.marcela_paz.backend.service.ReservaService;
+import jakarta.validation.Valid;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
@@ -20,13 +23,20 @@ public class ReservaController {
     private ReservaService reservaService;
 
     @PostMapping
-    public ResponseEntity<Reserva> crear(@RequestBody ReservaRequest request) {
+    public ResponseEntity<Reserva> crear(@Valid @RequestBody ReservaRequest request) {
+        Usuario.Perfil perfil;
+        try {
+            perfil = Usuario.Perfil.valueOf(request.getPerfilSolicitante().trim().toUpperCase());
+        } catch (Exception ex) {
+            throw new IllegalArgumentException("PERFIL_NO_VALIDO");
+        }
+
         Reserva reserva = Reserva.builder()
             .espacioId(request.getEspacioId())
             .espacioNombre(request.getEspacioNombre())
             .usuarioId(request.getUsuarioId())
             .solicitanteNombre(request.getSolicitanteNombre())
-            .perfilSolicitante(Usuario.Perfil.valueOf(request.getPerfilSolicitante()))
+            .perfilSolicitante(perfil)
             .fecha(request.getFecha())
             .horaInicio(request.getHoraInicio())
             .horaTermino(request.getHoraTermino())
@@ -41,6 +51,7 @@ public class ReservaController {
     }
 
     @GetMapping("/pendientes")
+    @org.springframework.security.access.prepost.PreAuthorize("hasRole('ADMIN')")
     public List<Reserva> pendientes() {
         return reservaService.listarPendientes();
     }
@@ -48,6 +59,12 @@ public class ReservaController {
     @GetMapping
     public List<Reserva> todas() {
         return reservaService.listarTodas();
+    }
+
+    /** Igual que /api/reservas pero paginado (page/size), para no traer todo. */
+    @GetMapping("/page")
+    public Page<Reserva> todasPaginadas(Pageable pageable) {
+        return reservaService.listarTodasPaginadas(pageable);
     }
 
     @PatchMapping("/{id}/estado")
@@ -73,6 +90,7 @@ public class ReservaController {
     }
 
     @PostMapping("/finalizar-vencidas")
+    @org.springframework.security.access.prepost.PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<Map<String, String>> finalizarVencidas() {
         reservaService.finalizarReservasVencidas();
         Map<String, String> resp = new java.util.HashMap<>();

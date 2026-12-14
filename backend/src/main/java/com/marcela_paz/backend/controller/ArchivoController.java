@@ -61,6 +61,7 @@ public class ArchivoController {
 
     /** Lista para el admin: todos los archivos subidos por cualquier usuario. */
     @GetMapping
+    @org.springframework.security.access.prepost.PreAuthorize("hasRole('ADMIN')")
     public List<Map<String, Object>> listar() {
         return archivoRepository.findAllByOrderByFechaSubidaDesc()
             .stream().map(this::datos).toList();

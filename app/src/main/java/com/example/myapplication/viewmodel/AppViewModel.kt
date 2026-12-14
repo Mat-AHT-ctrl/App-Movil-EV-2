@@ -20,6 +20,7 @@ import com.example.myapplication.data.remote.LoginResponseDto
 import com.example.myapplication.data.remote.NotificacionDto
 import com.example.myapplication.data.remote.ReservaDto
 import com.example.myapplication.data.remote.ReservaRequestDto
+import com.example.myapplication.data.remote.SesionToken
 import com.example.myapplication.data.remote.toArchivoLocal
 import com.example.myapplication.data.remote.toDto
 import com.example.myapplication.data.remote.toEntity
@@ -246,6 +247,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         editor.putString("sesion_rol", remoto.rol)
         editor.putString("sesion_perfil", remoto.perfil)
         editor.putString("sesion_id", remoto.id)
+        editor.putString("sesion_token", SesionToken.token)
         editor.putBoolean("sesion_modoffline", modoOffline)
         editor.apply()
     }
@@ -259,7 +261,11 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         val id = prefs.getString("sesion_id", null) ?: return
         val modOffline = prefs.getBoolean("sesion_modoffline", false)
 
-        usuarioRemoto = LoginResponseDto(id = id, nombre = nombre, email = email, rol = rol, perfil = perfil)
+        SesionToken.token = prefs.getString("sesion_token", null)
+        usuarioRemoto = LoginResponseDto(
+            id = id, nombre = nombre, email = email, rol = rol, perfil = perfil,
+            token = SesionToken.token
+        )
         // Backend guarda "ADMIN"; la app usa "admin" en minusculas.
         val rolLocal = if (rol.equals("ADMIN", ignoreCase = true)) "admin" else "profesor"
         // El usuario local debe existir en Room (FK de reservas). Si la sesión
@@ -309,6 +315,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         editor.remove("sesion_rol")
         editor.remove("sesion_perfil")
         editor.remove("sesion_id")
+        editor.remove("sesion_token")
         editor.remove("sesion_modoffline")
         editor.apply()
     }
@@ -328,6 +335,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             is ApiResult.Ok -> {
                 val remoto = respuesta.data
                 usuarioRemoto = remoto
+                SesionToken.token = remoto.token
                 modoOffline = false
 
                 // Espejo local: el resto de la app sigue leyendo de Room
@@ -427,6 +435,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     fun logout() {
         limpiarSesion()
+        SesionToken.token = null
         _currentUser = null
         usuarioRemoto = null
         modoOffline = false

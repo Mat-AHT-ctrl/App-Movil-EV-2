@@ -14,7 +14,8 @@ data class LoginResponseDto(
     val nombre: String,
     val email: String,
     val rol: String,      // ADMIN | SOLICITANTE
-    val perfil: String    // INSPECTORIA | DOCENTE | UTP | DIRECCION | PIE
+    val perfil: String,   // INSPECTORIA | DOCENTE | UTP | DIRECCION | PIE
+    val token: String? = null
 )
 
 /** Registro de personal vía backend. */

@@ -1,6 +1,6 @@
 # ============================================================
-# Perfil LOCAL: H2 en archivo, para desarrollar sin internet.
-# Se activa solo si no defines SPRING_PROFILES_ACTIVE.
+# Plantilla del perfil LOCAL (copia este archivo como
+# application-local.properties; ese archivo no se versiona).
 # ============================================================
 
 spring.datasource.url=jdbc:h2:file:./data/marcelapaz_db

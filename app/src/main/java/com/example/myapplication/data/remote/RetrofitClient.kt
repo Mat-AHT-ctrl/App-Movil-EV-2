@@ -21,8 +21,22 @@ object RetrofitClient {
         }
     }
 
+    /** Agrega "Authorization: Bearer ..." cuando hay sesión. */
+    private val authInterceptor = okhttp3.Interceptor { chain ->
+        val token = SesionToken.token
+        val request = if (token.isNullOrBlank()) {
+            chain.request()
+        } else {
+            chain.request().newBuilder()
+                .header("Authorization", "Bearer $token")
+                .build()
+        }
+        chain.proceed(request)
+    }
+
     private val httpClient: OkHttpClient by lazy {
         OkHttpClient.Builder()
+            .addInterceptor(authInterceptor)
             .addInterceptor(logging)
             .connectTimeout(TIMEOUT_SEGUNDOS, TimeUnit.SECONDS)
             .readTimeout(TIMEOUT_SEGUNDOS, TimeUnit.SECONDS)

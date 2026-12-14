@@ -31,6 +31,7 @@ public class EspacioController {
     }
 
     @PatchMapping("/{id}/estado")
+    @org.springframework.security.access.prepost.PreAuthorize("hasRole('ADMIN')")
     public Espacio cambiarEstado(@PathVariable String id, @RequestBody EstadoEspacioRequest request) {
         Espacio espacio = espacioRepository.findById(id)
             .orElseThrow(() -> new IllegalArgumentException("ESPACIO_NO_ENCONTRADO"));

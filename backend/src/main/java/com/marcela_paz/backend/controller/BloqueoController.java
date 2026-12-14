@@ -26,6 +26,7 @@ public class BloqueoController {
     }
 
     @PostMapping
+    @org.springframework.security.access.prepost.PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<Bloqueo> crear(@RequestBody BloqueoRequest request) {
         Bloqueo bloqueo = Bloqueo.builder()
             .espacioId(request.getEspacioId())
@@ -50,6 +51,7 @@ public class BloqueoController {
     }
 
     @DeleteMapping("/{id}")
+    @org.springframework.security.access.prepost.PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<Void> eliminar(@PathVariable String id) {
         if (!bloqueoRepository.existsById(id)) {
             throw new IllegalArgumentException("BLOQUEO_NO_ENCONTRADO");

@@ -7,6 +7,8 @@ import com.marcela_paz.backend.repository.UsuarioRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.CommandLineRunner;
+import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Component;
 
 import java.util.List;
@@ -25,6 +27,7 @@ public class DataInitializer implements CommandLineRunner {
 
     private final EspacioRepository espacioRepository;
     private final UsuarioRepository usuarioRepository;
+    private final PasswordEncoder passwordEncoder = new BCryptPasswordEncoder();
 
     public DataInitializer(EspacioRepository espacioRepository, UsuarioRepository usuarioRepository) {
         this.espacioRepository = espacioRepository;
@@ -33,8 +36,24 @@ public class DataInitializer implements CommandLineRunner {
 
     @Override
     public void run(String... args) {
+        migrarPasswordsEnTextoPlano();
         cargarUsuarios();
         cargarEspacios();
+    }
+
+    /**
+     * Migracion unica: las cuentas antiguas guardaban la clave en texto plano.
+     * Se hashean con BCrypt al arrancar (H2 local y Neon en produccion).
+     */
+    private void migrarPasswordsEnTextoPlano() {
+        for (Usuario usuario : usuarioRepository.findAll()) {
+            String actual = usuario.getPassword();
+            if (actual != null && !actual.startsWith("$2")) {
+                usuario.setPassword(passwordEncoder.encode(actual));
+                usuarioRepository.save(usuario);
+                log.info("Password migrada a BCrypt para {}", usuario.getEmail());
+            }
+        }
     }
 
     /**
@@ -58,7 +77,7 @@ public class DataInitializer implements CommandLineRunner {
         usuarioRepository.save(Usuario.builder()
             .nombre("Inspectoria General")
             .email(emailAdmin)
-            .password("Marcelapaz1")
+            .password(passwordEncoder.encode("Marcelapaz1"))
             .rol(Usuario.Rol.ADMIN)
             .perfil(Usuario.Perfil.INSPECTORIA)
             .build());
