@@ -48,12 +48,11 @@ public class AuthController {
     private static final int MAX_INTENTOS_CODIGO = 5;
     private static final Duration VENTANA = Duration.ofMinutes(15);
 
-    /** Códigos de recuperación en memoria, vigentes por 15 minutos. */
-    private final ConcurrentHashMap<String, CodigoVigente> codigos = new ConcurrentHashMap<>();
-    private final ConcurrentHashMap<String, Limite> solicitudes = new ConcurrentHashMap<>();
-    private final ConcurrentHashMap<String, Integer> fallosCodigo = new ConcurrentHashMap<>();
+    @Autowired
+    private com.marcela_paz.backend.repository.CodigoRecuperacionRepository codigoRepository;
 
-    private record CodigoVigente(String codigo, Instant expira) { }
+    private final ConcurrentHashMap<String, Limite> solicitudes = new ConcurrentHashMap<>();
+
     private record Limite(int cuenta, Instant inicio) { }
 
     /** Devuelve true si el email superó las solicitudes permitidas en la ventana. */
@@ -142,8 +141,13 @@ public class AuthController {
 
         if (usuarioRepository.findByEmail(email).isPresent()) {
             String codigo = String.valueOf(100000 + random.nextInt(900000));
-            codigos.put(email, new CodigoVigente(codigo, Instant.now().plus(VENTANA)));
-            fallosCodigo.remove(email);
+            codigoRepository.deleteByEmail(email);
+            codigoRepository.save(com.marcela_paz.backend.model.CodigoRecuperacion.builder()
+                .email(email)
+                .codigoHash(passwordEncoder.encode(codigo))
+                .expira(java.time.LocalDateTime.now().plus(VENTANA))
+                .usado(false)
+                .build());
 
             boolean enviado = mailService.enviarCodigo(email, codigo);
             if (!enviado && resetDemo) {
@@ -173,11 +177,18 @@ public class AuthController {
                 ));
         }
 
-        CodigoVigente vigente = codigos.get(email);
-        if (vigente == null || request.codigo() == null ||
-            !request.codigo().equals(vigente.codigo()) ||
-            Instant.now().isAfter(vigente.expira())) {
-            codigos.remove(email);
+        com.marcela_paz.backend.model.CodigoRecuperacion vigente =
+            codigoRepository.findFirstByEmailAndUsadoFalseOrderByIdDesc(email).orElse(null);
+
+        boolean valido = vigente != null && request.codigo() != null &&
+            !java.time.LocalDateTime.now().isAfter(vigente.getExpira()) &&
+            passwordEncoder.matches(request.codigo(), vigente.getCodigoHash());
+
+        if (!valido) {
+            if (vigente != null) {
+                vigente.setUsado(true);
+                codigoRepository.save(vigente);
+            }
             return ResponseEntity.badRequest()
                 .body(new ErrorResponse(
                     "CODIGO_INVALIDO",
@@ -196,7 +207,8 @@ public class AuthController {
 
         usuario.setPassword(passwordEncoder.encode(request.nuevaPassword()));
         usuarioRepository.save(usuario);
-        codigos.remove(email);
+        vigente.setUsado(true);
+        codigoRepository.save(vigente);
 
         Map<String, Object> respuesta = new HashMap<>();
         respuesta.put("mensaje", "Contraseña restablecida");

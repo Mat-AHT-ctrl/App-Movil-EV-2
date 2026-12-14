@@ -52,6 +52,7 @@ public class NotificacionController {
         return ResponseEntity.noContent().build();
     }
 
+
     @PatchMapping("/usuario/{usuarioId}/leer-todas")
     public ResponseEntity<Void> marcarTodasComoLeidas(
         @PathVariable String usuarioId,
