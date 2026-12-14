@@ -384,7 +384,8 @@ fun Admin(
                 Tab(selected = tab == 1, onClick = { tab = 1 }, text = { Text("Bloqueos (${bloqueos.size})") })
                 Tab(selected = tab == 2, onClick = { tab = 2 }, text = { Text("Espacios (${espacios.size})") })
                 if (viewModel.esSuperadmin) {
-                    Tab(selected = tab == 3, onClick = { tab = 3 }, text = { Text("Usuarios (${usuarios.size})") })
+                    val totalInspectoria = usuarios.count { it.perfil.equals("INSPECTORIA", ignoreCase = true) }
+                    Tab(selected = tab == 3, onClick = { tab = 3 }, text = { Text("Usuarios ($totalInspectoria)") })
                 }
             }
             Spacer(modifier = Modifier.height(12.dp))
@@ -488,13 +489,17 @@ fun Admin(
                     }
                 }
             } else if (tab == 3 && viewModel.esSuperadmin) {
-                if (usuarios.isEmpty()) {
+                // Solo se administran usuarios de Inspectoría.
+                val usuariosInspectoria = usuarios.filter {
+                    it.perfil.equals("INSPECTORIA", ignoreCase = true)
+                }
+                if (usuariosInspectoria.isEmpty()) {
                     Box(modifier = Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                        Text("No hay usuarios", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("No hay usuarios de Inspectoría", color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 } else {
                     LazyColumn(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        items(usuarios, key = { it.id }) { u ->
+                        items(usuariosInspectoria, key = { it.id }) { u ->
                             val esSuper = u.rol.equals("ADMIN", ignoreCase = true)
                             Card(
                                 modifier = Modifier.fillMaxWidth(),
