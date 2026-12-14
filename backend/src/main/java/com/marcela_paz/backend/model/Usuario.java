@@ -39,7 +39,7 @@ public class Usuario {
     private Perfil perfil;
 
     /** Inspectoría puede administrar solo si el superadmin lo autoriza. */
-    @Column(name = "autorizado_admin", nullable = false)
+    @Column(name = "autorizado_admin")
     @Builder.Default
     private Boolean autorizadoAdmin = false;
 
