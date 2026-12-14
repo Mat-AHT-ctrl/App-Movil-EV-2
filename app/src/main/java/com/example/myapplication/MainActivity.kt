@@ -103,11 +103,11 @@ fun MainAppNavigator(viewModel: AppViewModel) {
         }
     }
 
-    // Sondeo periódico mientras haya sesión activa (aprox. "tiempo real").
-    LaunchedEffect(viewModel.usuarioRemoto?.id) {
-        if (viewModel.usuarioRemoto != null) {
+    // Sondeo periódico mientras haya sesión activa y conexión (aprox. "tiempo real").
+    LaunchedEffect(viewModel.usuarioRemoto?.id, viewModel.modoOffline) {
+        if (viewModel.usuarioRemoto != null && !viewModel.modoOffline) {
             while (true) {
-                delay(25_000L)
+                delay(60_000L)
                 viewModel.cargarNotificaciones()
             }
         }

@@ -8,6 +8,7 @@ import com.example.myapplication.data.remote.ReservaRequestDto
 import com.example.myapplication.data.remote.toDto
 import com.example.myapplication.data.remote.toEntity
 import com.example.myapplication.logic.OfflineMensajes
+import com.example.myapplication.logic.PasswordLocal
 import com.example.myapplication.logic.ValidadorReserva
 import com.example.myapplication.model.NotificacionEntity
 import com.example.myapplication.model.OperacionPendiente
@@ -317,6 +318,33 @@ class ReglasNegocioTest {
     fun formatearFechaHoraIso_invalidaONula() {
         assertEquals("—", DateTimeUtils.formatearFechaHoraIso(null))
         assertEquals("texto", DateTimeUtils.formatearFechaHoraIso("texto"))
+    }
+
+    // ---------- Password local (offline) ----------
+
+    @Test
+    fun hashLocal_noGuardaLaClaveEnClaro() {
+        val hash = PasswordLocal.hash("123456")
+        assertFalse(hash.contains("123456"))
+        assertTrue(PasswordLocal.esHash(hash))
+    }
+
+    @Test
+    fun hashLocal_verificaCorrectaEIncorrecta() {
+        val hash = PasswordLocal.hash("secreta")
+        assertTrue(PasswordLocal.verificar("secreta", hash))
+        assertFalse(PasswordLocal.verificar("otra", hash))
+    }
+
+    @Test
+    fun hashLocal_usaSaltDistinto() {
+        assertFalse(PasswordLocal.hash("misma") == PasswordLocal.hash("misma"))
+    }
+
+    @Test
+    fun hashLocal_compatibleConTextoPlanoAntiguo() {
+        assertTrue(PasswordLocal.verificar("123456", "123456"))
+        assertFalse(PasswordLocal.verificar("otra", "123456"))
     }
 
     @Test
