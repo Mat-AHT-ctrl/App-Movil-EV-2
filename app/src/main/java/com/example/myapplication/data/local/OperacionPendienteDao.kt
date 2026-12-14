@@ -17,6 +17,9 @@ interface OperacionPendienteDao {
     @Query("SELECT COUNT(*) FROM operaciones_pendientes")
     suspend fun contar(): Int
 
+    @Query("UPDATE operaciones_pendientes SET intentos = intentos + 1 WHERE id = :id")
+    suspend fun incrementarIntentos(id: Int)
+
     @Query("DELETE FROM operaciones_pendientes WHERE id = :id")
     suspend fun borrar(id: Int)
 

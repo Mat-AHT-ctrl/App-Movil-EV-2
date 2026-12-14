@@ -18,7 +18,7 @@ import com.example.myapplication.model.Usuario
         NotificacionEntity::class,
         OperacionPendiente::class
     ],
-    version = 7
+    version = 8
 )
 abstract class AppDatabase : RoomDatabase() {
     abstract fun usuarioDao(): UsuarioDao

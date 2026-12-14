@@ -300,7 +300,7 @@ fun Formulario(
                     }
                 }
             },
-            enabled = !enviando,
+            enabled = !enviando && !guardadoOffline,
             modifier = Modifier.fillMaxWidth(),
             colors = ButtonDefaults.buttonColors(
                 containerColor = Color(0xFF7E88EB),

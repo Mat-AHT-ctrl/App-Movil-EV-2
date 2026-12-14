@@ -9,5 +9,6 @@ data class OperacionPendiente(
     val tipo: String,
     val payload: String,
     val entidadLocalId: Long? = null,
-    val creadoEn: Long = System.currentTimeMillis()
+    val creadoEn: Long = System.currentTimeMillis(),
+    val intentos: Int = 0
 )

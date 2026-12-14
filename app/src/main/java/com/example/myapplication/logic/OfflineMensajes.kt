@@ -2,6 +2,7 @@ package com.example.myapplication.logic
 
 object OfflineMensajes {
 
+
     fun esOffline(codigo: String): Boolean =
         codigo in setOf("SIN_CONEXION", "TIEMPO_AGOTADO")
 

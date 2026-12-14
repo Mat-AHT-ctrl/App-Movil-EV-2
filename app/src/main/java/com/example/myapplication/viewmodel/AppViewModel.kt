@@ -26,6 +26,7 @@ import com.example.myapplication.data.remote.toDto
 import com.example.myapplication.data.remote.toEntity
 import com.example.myapplication.data.remote.toEspacio
 import com.example.myapplication.data.remote.toReservaLocal
+import com.example.myapplication.logic.PasswordLocal
 import com.example.myapplication.model.ArchivoItem
 import com.example.myapplication.model.Espacio
 import com.example.myapplication.model.OperacionPendiente
@@ -341,14 +342,15 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 // Espejo local: el resto de la app sigue leyendo de Room
                 val rolLocal = if (remoto.rol == "ADMIN") "admin" else "profesor"
                 val existente = database.usuarioDao().getByEmail(remoto.email)
+                val hashLocal = PasswordLocal.hash(password)
                 val local = if (existente == null) {
-                    val nuevo = Usuario(0, remoto.nombre, remoto.email, password, rolLocal)
+                    val nuevo = Usuario(0, remoto.nombre, remoto.email, hashLocal, rolLocal)
                     val id = database.usuarioDao().insert(nuevo)
                     nuevo.copy(id = id.toInt())
                 } else {
                     val actualizado = existente.copy(
                         nombre = remoto.nombre,
-                        password = password,
+                        password = hashLocal,
                         rol = rolLocal
                     )
                     database.usuarioDao().update(actualizado)
@@ -365,8 +367,15 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                     LoginResult.CredencialesInvalidas
                 } else {
                     val usuario = database.usuarioDao().getByEmail(correo)
-                    if (usuario != null && usuario.password == password) {
-                        _currentUser = usuario
+                    if (usuario != null && PasswordLocal.verificar(password, usuario.password)) {
+                        // Migra contraseñas viejas en claro al primer login offline.
+                        val local = if (PasswordLocal.esHash(usuario.password)) {
+                            usuario
+                        } else {
+                            usuario.copy(password = PasswordLocal.hash(password))
+                                .also { database.usuarioDao().update(it) }
+                        }
+                        _currentUser = local
                         usuarioRemoto = null
                         modoOffline = true
                         LoginResult.Ok
@@ -426,7 +435,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     private suspend fun actualizarPasswordLocal(email: String, nuevaPassword: String) {
         val dao = database.usuarioDao()
         val usuario = dao.getByEmail(email.trim().lowercase()) ?: return
-        val actualizado = usuario.copy(password = nuevaPassword)
+        val actualizado = usuario.copy(password = PasswordLocal.hash(nuevaPassword))
         dao.update(actualizado)
         if (_currentUser?.email.equals(usuario.email, ignoreCase = true)) {
             _currentUser = actualizado
@@ -635,8 +644,21 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 }
                 else -> true // operación desconocida: se descarta
             }
-            if (ok) database.operacionDao().borrar(op.id)
+            if (ok) {
+                database.operacionDao().borrar(op.id)
+            } else {
+                // Tras varios fallos (error de negocio o red caida) se descarta
+                // para que la cola no crezca ni reintente para siempre.
+                database.operacionDao().incrementarIntentos(op.id)
+                if (op.intentos + 1 >= MAX_INTENTOS_COLA) {
+                    database.operacionDao().borrar(op.id)
+                }
+            }
         }
+    }
+
+    private companion object {
+        const val MAX_INTENTOS_COLA = 5
     }
 
     // ===== SINCRONIZACION API <-> ROOM =====
@@ -1010,9 +1032,10 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         // Espejo local de las dos cuentas reales del backend, para que el
         // login funcione aunque no haya señal. Se conserva la contraseña ya
         // guardada si el usuario la cambió; solo se rellena si está vacía.
+        // Las claves se guardan hasheadas (PBKDF2), nunca en claro.
         val cuentas = listOf(
-            Usuario(0, "Inspectoria General", "colegio.marcela.paz14@gmail.com", "Marcelapaz1", "admin"),
-            Usuario(0, "Profesor de Aula", "docente@colegio.cl", "123456", "profesor")
+            Usuario(0, "Inspectoria General", "colegio.marcela.paz14@gmail.com", PasswordLocal.hash("Marcelapaz1"), "admin"),
+            Usuario(0, "Profesor de Aula", "docente@colegio.cl", PasswordLocal.hash("123456"), "profesor")
         )
         val dao = database.usuarioDao()
         for (cuenta in cuentas) {
@@ -1020,11 +1043,17 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             if (existente == null) {
                 dao.insert(cuenta)
             } else {
+                // Si la clave local era texto plano, se migra a hash sin cambiarla.
+                val hash = if (PasswordLocal.esHash(existente.password)) {
+                    existente.password
+                } else {
+                    PasswordLocal.hash(existente.password.ifBlank { "123456" })
+                }
                 dao.update(
                     existente.copy(
                         nombre = cuenta.nombre,
                         rol = cuenta.rol,
-                        password = existente.password.ifBlank { cuenta.password }
+                        password = hash
                     )
                 )
             }
