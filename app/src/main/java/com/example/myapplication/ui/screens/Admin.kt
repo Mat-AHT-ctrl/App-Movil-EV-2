@@ -36,7 +36,6 @@ fun Admin(
     var solicitudes by remember { mutableStateOf(emptyList<ReservaVista>()) }
     var bloqueos by remember { mutableStateOf(emptyList<BloqueoDto>()) }
     var espacios by remember { mutableStateOf(emptyList<com.example.myapplication.model.Espacio>()) }
-    var usuarios by remember { mutableStateOf(emptyList<com.example.myapplication.data.remote.UsuarioAdminDto>()) }
     var loading by remember { mutableStateOf(true) }
     var mensajeError by remember { mutableStateOf("") }
     var mensajeExito by remember { mutableStateOf("") }
@@ -71,12 +70,6 @@ fun Admin(
                 if (espacioBloqueo.isBlank()) espacioBloqueo = resultado.data.firstOrNull()?.id ?: ""
             }
             is ApiResult.Error -> Unit
-        }
-        if (viewModel.esSuperadmin) {
-            when (val resultado = viewModel.listarUsuarios()) {
-                is ApiResult.Ok -> usuarios = resultado.data
-                is ApiResult.Error -> mensajeError = resultado.mensaje
-            }
         }
         loading = false
     }
@@ -120,14 +113,14 @@ fun Admin(
     fun nombreEspacio(id: String): String =
         espacios.firstOrNull { it.id == id }?.nombre ?: id.take(8)
 
-    // ---------- Diálogos ----------
+    // ---------- DiÃ¡logos ----------
 
     aprobarSolicitud?.let { solicitud ->
         AlertDialog(
             onDismissRequest = { aprobarSolicitud = null },
-            title = { Text("¿Aprobar esta reserva?") },
+            title = { Text("Â¿Aprobar esta reserva?") },
             text = {
-                Text("${solicitud.espacioNombre}\n${solicitud.fecha} · ${solicitud.horaInicio} - ${solicitud.horaTermino}\nSolicitante: ${solicitud.solicitanteNombre}")
+                Text("${solicitud.espacioNombre}\n${solicitud.fecha} Â· ${solicitud.horaInicio} - ${solicitud.horaTermino}\nSolicitante: ${solicitud.solicitanteNombre}")
             },
             confirmButton = {
                 TextButton(onClick = {
@@ -146,7 +139,7 @@ fun Admin(
             title = { Text("Rechazar reserva") },
             text = {
                 Column {
-                    Text("Indica el motivo (mínimo 10 caracteres):")
+                    Text("Indica el motivo (mÃ­nimo 10 caracteres):")
                     Spacer(modifier = Modifier.height(8.dp))
                     OutlinedTextField(
                         value = justificacion,
@@ -185,8 +178,8 @@ fun Admin(
     bloqueoAEliminar?.let { bloqueo ->
         AlertDialog(
             onDismissRequest = { bloqueoAEliminar = null },
-            title = { Text("¿Eliminar bloqueo?") },
-            text = { Text("Se liberará ${nombreEspacio(bloqueo.espacioId)} el ${bloqueo.fecha} de ${bloqueo.horaInicio} a ${bloqueo.horaTermino}.") },
+            title = { Text("Â¿Eliminar bloqueo?") },
+            text = { Text("Se liberarÃ¡ ${nombreEspacio(bloqueo.espacioId)} el ${bloqueo.fecha} de ${bloqueo.horaInicio} a ${bloqueo.horaTermino}.") },
             confirmButton = {
                 TextButton(onClick = {
                     bloqueoAEliminar = null
@@ -362,7 +355,7 @@ fun Admin(
         Column(modifier = Modifier.fillMaxSize().padding(16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
                 Text(
-                    "Panel de Inspectoría",
+                    "Panel de InspectorÃ­a",
                     style = MaterialTheme.typography.headlineMedium,
                     modifier = Modifier.weight(1f)
                 )
@@ -371,22 +364,18 @@ fun Admin(
                 }
             }
             Text(
-                "${solicitudes.size} solicitud(es) pendiente(s) · ${bloqueos.size} bloqueo(s)",
+                "${solicitudes.size} solicitud(es) pendiente(s) Â· ${bloqueos.size} bloqueo(s)",
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
             if (mensajeError.isNotEmpty()) Text(mensajeError, color = MaterialTheme.colorScheme.error)
             if (mensajeExito.isNotEmpty()) Text(mensajeExito, color = Color(0xFF43A047))
 
-            // Scrollable: con 4 pestañas no se aprietan en pantallas angostas.
+            // Scrollable: con 4 pestaÃ±as no se aprietan en pantallas angostas.
             ScrollableTabRow(selectedTabIndex = tab, edgePadding = 0.dp) {
                 Tab(selected = tab == 0, onClick = { tab = 0 }, text = { Text("Pendientes (${solicitudes.size})") })
                 Tab(selected = tab == 1, onClick = { tab = 1 }, text = { Text("Bloqueos (${bloqueos.size})") })
                 Tab(selected = tab == 2, onClick = { tab = 2 }, text = { Text("Espacios (${espacios.size})") })
-                if (viewModel.esSuperadmin) {
-                    val totalInspectoria = usuarios.count { it.perfil.equals("INSPECTORIA", ignoreCase = true) }
-                    Tab(selected = tab == 3, onClick = { tab = 3 }, text = { Text("Usuarios ($totalInspectoria)") })
-                }
             }
             Spacer(modifier = Modifier.height(12.dp))
 
@@ -406,9 +395,9 @@ fun Admin(
                             ) {
                                 Column(modifier = Modifier.padding(16.dp)) {
                                     Text(solicitud.espacioNombre, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
-                                    Text("Solicitante: ${solicitud.solicitanteNombre.ifBlank { "—" }} · ${solicitud.perfilSolicitante}")
-                                    Text("Actividad: ${solicitud.actividad.ifBlank { "—" }}")
-                                    Text("Curso/Grupo: ${solicitud.cursoGrupo.ifBlank { "—" }}")
+                                    Text("Solicitante: ${solicitud.solicitanteNombre.ifBlank { "â€”" }} Â· ${solicitud.perfilSolicitante}")
+                                    Text("Actividad: ${solicitud.actividad.ifBlank { "â€”" }}")
+                                    Text("Curso/Grupo: ${solicitud.cursoGrupo.ifBlank { "â€”" }}")
                                     Text("Fecha: ${solicitud.fecha} | ${solicitud.horaInicio} - ${solicitud.horaTermino}")
                                     Text("Asistentes: ${solicitud.asistentes}")
                                     Text("Estado: ${solicitud.estado.uppercase()}", color = Color(0xFFFB8C00))
@@ -439,7 +428,7 @@ fun Admin(
                     LazyColumn(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         items(bloqueos, key = { it.id }) { bloqueo ->
                             val autor = if (bloqueo.creadoPor == viewModel.usuarioRemoto?.id) {
-                                "Inspectoría (tú)"
+                                "InspectorÃ­a (tÃº)"
                             } else {
                                 bloqueo.creadoPor.take(8)
                             }
@@ -450,7 +439,7 @@ fun Admin(
                                 Row(modifier = Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
                                     Column(modifier = Modifier.weight(1f)) {
                                         Text(nombreEspacio(bloqueo.espacioId), style = MaterialTheme.typography.titleMedium)
-                                        Text("${bloqueo.fecha} · ${bloqueo.horaInicio} - ${bloqueo.horaTermino}")
+                                        Text("${bloqueo.fecha} Â· ${bloqueo.horaInicio} - ${bloqueo.horaTermino}")
                                         Text("Motivo: ${bloqueo.motivo}")
                                         Text("Registrado por: $autor", style = MaterialTheme.typography.bodySmall)
                                     }
@@ -472,7 +461,7 @@ fun Admin(
                             Row(modifier = Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(espacio.nombre, style = MaterialTheme.typography.titleMedium)
-                                    Text("${espacio.tipo} · ${espacio.ubicacion}", style = MaterialTheme.typography.bodySmall)
+                                    Text("${espacio.tipo} Â· ${espacio.ubicacion}", style = MaterialTheme.typography.bodySmall)
                                     Text(
                                         "Estado: ${espacio.estado}",
                                         style = MaterialTheme.typography.labelMedium,
@@ -484,76 +473,6 @@ fun Admin(
                                     )
                                 }
                                 TextButton(onClick = { espacioAEditar = espacio }) { Text("Cambiar") }
-                            }
-                        }
-                    }
-                }
-            } else if (tab == 3 && viewModel.esSuperadmin) {
-                // Solo se administran usuarios de Inspectoría.
-                val usuariosInspectoria = usuarios.filter {
-                    it.perfil.equals("INSPECTORIA", ignoreCase = true)
-                }
-                if (usuariosInspectoria.isEmpty()) {
-                    Box(modifier = Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                        Text("No hay usuarios de Inspectoría", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                } else {
-                    LazyColumn(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        items(usuariosInspectoria, key = { it.id }) { u ->
-                            val esSuper = u.rol.equals("ADMIN", ignoreCase = true)
-                            Card(
-                                modifier = Modifier.fillMaxWidth(),
-                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(16.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(u.nombre, style = MaterialTheme.typography.titleMedium)
-                                        Text(u.email, style = MaterialTheme.typography.bodySmall)
-                                        Text(
-                                            "${u.rol} · ${u.perfil}",
-                                            style = MaterialTheme.typography.labelMedium,
-                                            color = MaterialTheme.colorScheme.primary
-                                        )
-                                        if (u.autorizadoAdmin) {
-                                            Text(
-                                                "Admin autorizado",
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = Color(0xFF43A047)
-                                            )
-                                        }
-                                    }
-                                    if (esSuper) {
-                                        Text(
-                                            "Superadmin",
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = Color(0xFF43A047)
-                                        )
-                                    } else {
-                                        Switch(
-                                            checked = u.autorizadoAdmin,
-                                            onCheckedChange = { valor ->
-                                                coroutineScope.launch {
-                                                    when (val r = viewModel.autorizarAdmin(u.id, valor)) {
-                                                        is ApiResult.Ok -> {
-                                                            usuarios = usuarios.map {
-                                                                if (it.id == u.id) r.data else it
-                                                            }
-                                                            mensajeExito = if (valor) {
-                                                                "Admin autorizado"
-                                                            } else {
-                                                                "Admin revocado"
-                                                            }
-                                                        }
-                                                        is ApiResult.Error -> mensajeError = r.mensaje
-                                                    }
-                                                }
-                                            }
-                                        )
-                                    }
-                                }
                             }
                         }
                     }

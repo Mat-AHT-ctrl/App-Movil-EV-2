@@ -15,7 +15,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.example.myapplication.data.remote.ApiResult
 import com.example.myapplication.viewmodel.AppViewModel
+import kotlinx.coroutines.launch
 
 @Composable
 fun Profile(
@@ -24,15 +26,29 @@ fun Profile(
     modifier: Modifier = Modifier
 ) {
     val usuario = viewModel.currentUser
+    val coroutineScope = rememberCoroutineScope()
     var pendientes by remember { mutableStateOf(0) }
     var aprobadas by remember { mutableStateOf(0) }
     var showAbout by remember { mutableStateOf(false) }
     var confirmarSalida by remember { mutableStateOf(false) }
+    var usuariosInspectoria by remember {
+        mutableStateOf(emptyList<com.example.myapplication.data.remote.UsuarioAdminDto>())
+    }
+    var mensajeUsuarios by remember { mutableStateOf("") }
 
     LaunchedEffect(Unit) {
         val reservas = viewModel.sincronizarMisReservas()
         pendientes = reservas.count { it.estado.equals("Pendiente", ignoreCase = true) }
         aprobadas = reservas.count { it.estado.equals("Aprobada", ignoreCase = true) }
+
+        if (viewModel.esSuperadmin) {
+            when (val r = viewModel.listarUsuarios()) {
+                is ApiResult.Ok -> usuariosInspectoria = r.data.filter {
+                    it.perfil.equals("INSPECTORIA", ignoreCase = true)
+                }
+                is ApiResult.Error -> mensajeUsuarios = r.mensaje
+            }
+        }
     }
 
     if (showAbout) {
@@ -151,6 +167,94 @@ fun Profile(
             subtitle = "Versión 2.0",
             onClick = { showAbout = true }
         )
+
+        if (viewModel.esSuperadmin) {
+            HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
+            Spacer(modifier = Modifier.height(8.dp))
+            Text(
+                text = "Gestión Inspectoría",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.align(Alignment.Start)
+            )
+            Text(
+                text = "Autoriza a usuarios de Inspectoría para administrar reservas y espacios.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.align(Alignment.Start)
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+
+            if (usuariosInspectoria.isEmpty()) {
+                Text(
+                    text = "No hay usuarios de Inspectoría",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.align(Alignment.Start)
+                )
+            } else {
+                usuariosInspectoria.forEach { u ->
+                    val esSuper = u.rol.equals("ADMIN", ignoreCase = true)
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(u.nombre, style = MaterialTheme.typography.bodyLarge)
+                            Text(
+                                u.email,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            if (u.autorizadoAdmin) {
+                                Text(
+                                    "Admin autorizado",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = androidx.compose.ui.graphics.Color(0xFF43A047)
+                                )
+                            }
+                        }
+                        if (esSuper) {
+                            Text(
+                                "Superadmin",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = androidx.compose.ui.graphics.Color(0xFF43A047)
+                            )
+                        } else {
+                            Switch(
+                                checked = u.autorizadoAdmin,
+                                onCheckedChange = { valor ->
+                                    coroutineScope.launch {
+                                        when (val r = viewModel.autorizarAdmin(u.id, valor)) {
+                                            is ApiResult.Ok -> {
+                                                usuariosInspectoria = usuariosInspectoria.map {
+                                                    if (it.id == u.id) r.data else it
+                                                }
+                                                mensajeUsuarios = if (valor) {
+                                                    "Admin autorizado"
+                                                } else {
+                                                    "Admin revocado"
+                                                }
+                                            }
+                                            is ApiResult.Error -> mensajeUsuarios = r.mensaje
+                                        }
+                                    }
+                                }
+                            )
+                        }
+                    }
+                }
+            }
+            if (mensajeUsuarios.isNotEmpty()) {
+                Text(
+                    text = mensajeUsuarios,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.align(Alignment.Start)
+                )
+            }
+        }
 
         Spacer(modifier = Modifier.height(24.dp))
 
