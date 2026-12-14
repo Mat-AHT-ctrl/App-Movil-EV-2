@@ -260,6 +260,15 @@ public class AuthController {
         response.put("email", usuario.getEmail());
         response.put("rol", usuario.getRol());
         response.put("perfil", usuario.getPerfil());
+
+        // Permisos efectivos: el superadmin siempre; Inspectoría solo si fue autorizada.
+        boolean superadmin = usuario.getRol() == Usuario.Rol.ADMIN;
+        boolean admin = superadmin || (
+            usuario.getPerfil() == Usuario.Perfil.INSPECTORIA &&
+            Boolean.TRUE.equals(usuario.getAutorizadoAdmin())
+        );
+        response.put("esAdmin", admin);
+        response.put("esSuperadmin", superadmin);
         return response;
     }
 }

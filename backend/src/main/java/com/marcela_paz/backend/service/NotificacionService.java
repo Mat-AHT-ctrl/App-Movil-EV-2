@@ -75,8 +75,10 @@ public class NotificacionService {
     public void notificarAdmins(String titulo, String mensaje, String tipo, String reservaId) {
         for (Usuario usuario : usuarioRepository.findAll()) {
             boolean esAdmin = usuario.getRol() == Usuario.Rol.ADMIN;
-            boolean esInspectoria = usuario.getPerfil() == Usuario.Perfil.INSPECTORIA;
-            if (esAdmin || esInspectoria) {
+            boolean esInspectorAutorizado =
+                usuario.getPerfil() == Usuario.Perfil.INSPECTORIA &&
+                Boolean.TRUE.equals(usuario.getAutorizadoAdmin());
+            if (esAdmin || esInspectorAutorizado) {
                 crearNotificacion(usuario.getId(), titulo, mensaje, tipo, reservaId);
             }
         }

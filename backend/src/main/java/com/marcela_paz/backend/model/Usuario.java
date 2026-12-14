@@ -5,6 +5,7 @@ import lombok.Data;
 import lombok.NoArgsConstructor;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
+import java.time.LocalDateTime;
 import java.util.UUID;
 
 @Entity
@@ -36,6 +37,17 @@ public class Usuario {
     @Column(nullable = false)
     @Enumerated(EnumType.STRING)
     private Perfil perfil;
+
+    /** Inspectoría puede administrar solo si el superadmin lo autoriza. */
+    @Column(name = "autorizado_admin", nullable = false)
+    @Builder.Default
+    private Boolean autorizadoAdmin = false;
+
+    @Column(name = "autorizado_por")
+    private String autorizadoPor;
+
+    @Column(name = "fecha_autorizacion")
+    private LocalDateTime fechaAutorizacion;
 
     public enum Rol {
         ADMIN, SOLICITANTE
