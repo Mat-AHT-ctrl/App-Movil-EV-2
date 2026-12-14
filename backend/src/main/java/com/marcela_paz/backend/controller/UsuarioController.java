@@ -48,6 +48,10 @@ public class UsuarioController {
         if (usuario.getRol() == Usuario.Rol.ADMIN) {
             throw new IllegalArgumentException("NO_SE_PUEDE_MODIFICAR_SUPERADMIN");
         }
+        // Solo Inspectoría puede recibir poderes de administración.
+        if (request.autorizado() && usuario.getPerfil() != Usuario.Perfil.INSPECTORIA) {
+            throw new IllegalArgumentException("PERFIL_NO_AUTORIZABLE");
+        }
 
         UsuarioAutenticado principal = (UsuarioAutenticado) authentication.getPrincipal();
         usuario.setAutorizadoAdmin(request.autorizado());
