@@ -25,12 +25,13 @@ Una app que permite consultar espacios, reservar bloques de 45 minutos con valid
 
 ## Roles
 
-| Rol | Quién | Qué puede hacer |
+| Nivel | Quién | Qué puede hacer |
 |---|---|---|
-| `SOLICITANTE` | Docente, UTP, PIE, Dirección | Consultar el catálogo, crear y cancelar sus reservas, subir archivos |
-| `ADMIN` | Inspectoría | Aprobar o rechazar solicitudes, crear bloqueos horarios y cambiar el estado de los espacios |
+| Solicitante (`SOLICITANTE`) | Docente, UTP, PIE, Dirección y cualquier usuario registrado | Consultar el catálogo, crear y cancelar sus reservas, gestionar sus propios archivos |
+| Inspector autorizado (`perfil INSPECTORIA` + `autorizadoAdmin`) | Inspectoría autorizada por el superadmin | Aprobar o rechazar solicitudes, crear bloqueos, cambiar el estado de los espacios y ver todos los archivos; también puede solicitar reservas como cualquier usuario |
+| Superadmin (`rol ADMIN`) | Cuenta semilla de Inspectoría | Todo lo del inspector autorizado y, además, autorizar o revocar permisos de admin solo a usuarios con perfil `INSPECTORIA` desde **Perfil → Gestión Inspectoría** |
 
-El registro desde la app siempre crea un `SOLICITANTE`. El usuario `ADMIN` lo crea el backend al iniciar (`DataInitializer.java`).
+El registro desde la app siempre crea un `SOLICITANTE`. El superadmin lo siembra el backend al iniciar (`DataInitializer.java`). Los permisos se recalculan desde la base de datos en cada petición, por lo que una revocación es inmediata.
 
 ## Funcionalidades
 
@@ -98,8 +99,9 @@ App Android (Kotlin + Jetpack Compose)
 
 | Método | Ruta | Uso |
 |---|---|---|
-| POST | `/api/auth/login` | Iniciar sesión |
+| POST | `/api/auth/login` | Iniciar sesión (devuelve `esAdmin` y `esSuperadmin`) |
 | POST | `/api/auth/register` | Registrar personal (`SOLICITANTE`) |
+| POST | `/api/auth/forgot-password` · `/api/auth/reset-password` | Recuperar contraseña con código enviado por correo |
 | GET | `/api/espacios` | Catálogo de espacios |
 | PATCH | `/api/espacios/{id}/estado` | Cambiar estado del espacio (admin) |
 | POST | `/api/reservas` | Crear reserva |
@@ -108,7 +110,9 @@ App Android (Kotlin + Jetpack Compose)
 | POST | `/api/reservas/finalizar-vencidas` | Cerrar reservas vencidas |
 | GET · POST · DELETE | `/api/bloqueos` | Bloqueos horarios |
 | GET · PATCH | `/api/notificaciones/...` | Notificaciones |
-| GET | `/api/health` | Health check |
+| GET · POST · DELETE | `/api/archivos` | Subir, listar, descargar y borrar archivos (permisos por dueño) |
+| GET · PATCH | `/api/usuarios` · `/api/usuarios/{id}/autorizar-admin` | Gestión Inspectoría (solo superadmin) |
+| GET | `/api/health` | Health check (siempre 200, informa el estado de la BD) |
 
 ## Cómo ejecutarlo
 
@@ -146,13 +150,15 @@ Copia `application-local.properties.example` a `application-local.properties` y 
 
 El keystore y sus credenciales se definen en `local.properties`, que está ignorado por Git.
 
-### Pruebas unitarias
+### Pruebas
 
 ```powershell
 .\gradlew.bat :app:testDebugUnitTest
+cd backend
+.\gradlew.bat test
 ```
 
-El proyecto incluye 30 pruebas unitarias.
+El proyecto incluye **58 pruebas automatizadas**: 49 unitarias en la app Android y 9 en el backend (contexto, JWT y seguridad de la API).
 
 ## Notas importantes
 
@@ -167,5 +173,10 @@ El proyecto incluye 30 pruebas unitarias.
 - Reportes mensuales de ocupación por sala y exportación estadística.
 
 ## Seguridad
+
+- Contraseñas con hash BCrypt y autenticación por JWT; en producción el backend no parte si `JWT_SECRET` falta o es inseguro.
+- Recuperación de contraseña con códigos de 6 dígitos hasheados, expiración, límite de intentos y respuesta genérica exista o no el correo. El envío usa la API HTTP de Brevo de forma asíncrona (con respaldo SMTP).
+- Control de acceso por rol y dueño en reservas, notificaciones y archivos; el registro público siempre asigna `SOLICITANTE`.
+- `allowBackup=false`, sin tráfico HTTP en claro (solo red local en debug) y orientación fija en vertical.
 
 Nunca subas al repositorio keystores (`.jks`), `local.properties`, `application-local.properties` ni archivos con credenciales. Verifica que estén en el `.gitignore`.

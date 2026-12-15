@@ -37,12 +37,7 @@ backend/data/*.trace.db
 *.db
 
 # ==========================================
-# Documentación y material de entrega (no versionado)
-# ==========================================
-docs/
-
-# ==========================================
-# Archivos temporales y respaldos comprimidos
+# Material de entrega comprimido y respaldos (no versionado)
 # ==========================================
 docs/*.zip
 *.zip
