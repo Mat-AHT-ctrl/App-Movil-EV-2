@@ -113,14 +113,14 @@ fun Admin(
     fun nombreEspacio(id: String): String =
         espacios.firstOrNull { it.id == id }?.nombre ?: id.take(8)
 
-    // ---------- DiÃ¡logos ----------
+    // ---------- Diálogos ----------
 
     aprobarSolicitud?.let { solicitud ->
         AlertDialog(
             onDismissRequest = { aprobarSolicitud = null },
-            title = { Text("Â¿Aprobar esta reserva?") },
+            title = { Text("¿Aprobar esta reserva?") },
             text = {
-                Text("${solicitud.espacioNombre}\n${solicitud.fecha} Â· ${solicitud.horaInicio} - ${solicitud.horaTermino}\nSolicitante: ${solicitud.solicitanteNombre}")
+                Text("${solicitud.espacioNombre}\n${solicitud.fecha} · ${solicitud.horaInicio} - ${solicitud.horaTermino}\nSolicitante: ${solicitud.solicitanteNombre}")
             },
             confirmButton = {
                 TextButton(onClick = {
@@ -139,7 +139,7 @@ fun Admin(
             title = { Text("Rechazar reserva") },
             text = {
                 Column {
-                    Text("Indica el motivo (mÃ­nimo 10 caracteres):")
+                    Text("Indica el motivo (mínimo 10 caracteres):")
                     Spacer(modifier = Modifier.height(8.dp))
                     OutlinedTextField(
                         value = justificacion,
@@ -178,8 +178,8 @@ fun Admin(
     bloqueoAEliminar?.let { bloqueo ->
         AlertDialog(
             onDismissRequest = { bloqueoAEliminar = null },
-            title = { Text("Â¿Eliminar bloqueo?") },
-            text = { Text("Se liberarÃ¡ ${nombreEspacio(bloqueo.espacioId)} el ${bloqueo.fecha} de ${bloqueo.horaInicio} a ${bloqueo.horaTermino}.") },
+            title = { Text("¿Eliminar bloqueo?") },
+            text = { Text("Se liberará ${nombreEspacio(bloqueo.espacioId)} el ${bloqueo.fecha} de ${bloqueo.horaInicio} a ${bloqueo.horaTermino}.") },
             confirmButton = {
                 TextButton(onClick = {
                     bloqueoAEliminar = null
@@ -355,7 +355,7 @@ fun Admin(
         Column(modifier = Modifier.fillMaxSize().padding(16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
                 Text(
-                    "Panel de InspectorÃ­a",
+                    "Panel de Inspectoría",
                     style = MaterialTheme.typography.headlineMedium,
                     modifier = Modifier.weight(1f)
                 )
@@ -364,15 +364,14 @@ fun Admin(
                 }
             }
             Text(
-                "${solicitudes.size} solicitud(es) pendiente(s) Â· ${bloqueos.size} bloqueo(s)",
+                "${solicitudes.size} solicitud(es) pendiente(s) · ${bloqueos.size} bloqueo(s)",
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
             if (mensajeError.isNotEmpty()) Text(mensajeError, color = MaterialTheme.colorScheme.error)
             if (mensajeExito.isNotEmpty()) Text(mensajeExito, color = Color(0xFF43A047))
 
-            // Scrollable: con 4 pestaÃ±as no se aprietan en pantallas angostas.
-            ScrollableTabRow(selectedTabIndex = tab, edgePadding = 0.dp) {
+            TabRow(selectedTabIndex = tab) {
                 Tab(selected = tab == 0, onClick = { tab = 0 }, text = { Text("Pendientes (${solicitudes.size})") })
                 Tab(selected = tab == 1, onClick = { tab = 1 }, text = { Text("Bloqueos (${bloqueos.size})") })
                 Tab(selected = tab == 2, onClick = { tab = 2 }, text = { Text("Espacios (${espacios.size})") })
@@ -395,7 +394,7 @@ fun Admin(
                             ) {
                                 Column(modifier = Modifier.padding(16.dp)) {
                                     Text(solicitud.espacioNombre, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
-                                    Text("Solicitante: ${solicitud.solicitanteNombre.ifBlank { "â€”" }} Â· ${solicitud.perfilSolicitante}")
+                                    Text("Solicitante: ${solicitud.solicitanteNombre.ifBlank { "â€”" }} · ${solicitud.perfilSolicitante}")
                                     Text("Actividad: ${solicitud.actividad.ifBlank { "â€”" }}")
                                     Text("Curso/Grupo: ${solicitud.cursoGrupo.ifBlank { "â€”" }}")
                                     Text("Fecha: ${solicitud.fecha} | ${solicitud.horaInicio} - ${solicitud.horaTermino}")
@@ -428,7 +427,7 @@ fun Admin(
                     LazyColumn(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         items(bloqueos, key = { it.id }) { bloqueo ->
                             val autor = if (bloqueo.creadoPor == viewModel.usuarioRemoto?.id) {
-                                "InspectorÃ­a (tÃº)"
+                                "Inspectoría (tú)"
                             } else {
                                 bloqueo.creadoPor.take(8)
                             }
@@ -439,7 +438,7 @@ fun Admin(
                                 Row(modifier = Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
                                     Column(modifier = Modifier.weight(1f)) {
                                         Text(nombreEspacio(bloqueo.espacioId), style = MaterialTheme.typography.titleMedium)
-                                        Text("${bloqueo.fecha} Â· ${bloqueo.horaInicio} - ${bloqueo.horaTermino}")
+                                        Text("${bloqueo.fecha} · ${bloqueo.horaInicio} - ${bloqueo.horaTermino}")
                                         Text("Motivo: ${bloqueo.motivo}")
                                         Text("Registrado por: $autor", style = MaterialTheme.typography.bodySmall)
                                     }
@@ -461,7 +460,7 @@ fun Admin(
                             Row(modifier = Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(espacio.nombre, style = MaterialTheme.typography.titleMedium)
-                                    Text("${espacio.tipo} Â· ${espacio.ubicacion}", style = MaterialTheme.typography.bodySmall)
+                                    Text("${espacio.tipo} · ${espacio.ubicacion}", style = MaterialTheme.typography.bodySmall)
                                     Text(
                                         "Estado: ${espacio.estado}",
                                         style = MaterialTheme.typography.labelMedium,
