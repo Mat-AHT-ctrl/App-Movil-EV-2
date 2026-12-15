@@ -49,7 +49,7 @@ Módulos:
 | POST | `/api/reservas/finalizar-vencidas` | Cerrar reservas vencidas |
 | GET/POST/DELETE | `/api/bloqueos` | Bloqueos horarios |
 | GET/PATCH | `/api/notificaciones/...` | Notificaciones por usuario (propias; admin ve todas) |
-| POST/GET/DELETE | `/api/archivos` | Subir (multipart), listar, descargar (`/{id}/contenido`) y borrar con permisos por dueño |
+| POST/GET/DELETE | `/api/archivos` | Subir (multipart, máx. 10 MB), listar solo metadatos, descargar (`/{id}/contenido`) y borrar con permisos por dueño |
 | GET | `/api/usuarios` | Listar usuarios (solo superadmin) |
 | PATCH | `/api/usuarios/{id}/autorizar-admin` | Autorizar/revocar inspector (solo superadmin, perfil `INSPECTORIA`) |
 | GET | `/api/health` | Health check: siempre 200 e informa el estado de la BD en el cuerpo |
@@ -66,7 +66,7 @@ API externa: `GET https://date.nager.at/api/v3/PublicHolidays/{anio}/CL`.
 - Reservas nuevas se crean `PENDIENTE`; las vencidas pasan a `FINALIZADA`.
 - Bloqueos horarios: se crean con espacio, fecha, rango y motivo; al aprobar una reserva se revisa que no se solape.
 - Notificaciones de nuevas solicitudes se envían solo a administradores efectivos (superadmin o inspectores autorizados).
-- Archivos: el administrador efectivo ve y descarga todo; cada solicitante solo ve, descarga y borra los suyos (validado en backend).
+- Archivos: el administrador efectivo ve y descarga todo; cada solicitante solo ve, descarga y borra los suyos (validado en backend). Los listados usan una proyección con solo metadatos (sin `contenido`) y el binario se carga únicamente al descargar o al subir.
 
 ## 5. Seguridad
 - Contraseñas con BCrypt; migración de claves antiguas al iniciar.
@@ -88,7 +88,7 @@ API externa: `GET https://date.nager.at/api/v3/PublicHolidays/{anio}/CL`.
 # Pruebas unitarias app (49 pruebas)
 .\gradlew.bat :app:testDebugUnitTest
 
-# Pruebas backend (9 pruebas: contexto, JWT y seguridad API)
+# Pruebas backend (10 pruebas: contexto, JWT, seguridad API y archivos)
 cd backend
 .\gradlew.bat test
 
@@ -105,7 +105,7 @@ La URL base se inyecta desde `app/build.gradle.kts` (`BuildConfig.BASE_URL`). Po
 | Material 3, formularios validados, navegación, estado, almacenamiento local | ✅ |
 | Microservicio Spring Boot + consumo vía Retrofit | ✅ |
 | API externa (feriados Chile) | ✅ |
-| Pruebas automatizadas (58: 49 app + 9 backend) | ✅ |
+| Pruebas automatizadas (59: 49 app + 10 backend) | ✅ |
 | APK firmado (v2.0) | ✅ |
 | Documentación técnica | ✅ (este archivo) |
 | Contexto definido | ✅ (sección 1) |
@@ -124,7 +124,7 @@ La URL base se inyecta desde `app/build.gradle.kts` (`BuildConfig.BASE_URL`). Po
 3. Entrar como superadmin a **Perfil → Gestión Inspectoría** y autorizar o revocar un inspector (solo usuarios con perfil `INSPECTORIA`).
 4. Subir una imagen/PDF y abrirlo con **Ver en pantalla completa** (visor dentro de la app).
 5. Explicar `App → Retrofit → Spring Boot → Neon`, el espejo Room v8 (offline con cola) y la recuperación de contraseña por correo.
-6. Mostrar el APK verificado con `apksigner` y las 58 pruebas (49 app + 9 backend).
+6. Mostrar el APK verificado con `apksigner` y las 59 pruebas (49 app + 10 backend).
 7. Estar listo para modificar algo en vivo (por ejemplo un color en `ui/theme/Color.kt`).
 
 **Antes de defender**: despertar Render con `https://app-movil-ev-2.onrender.com/api/health` (~10 min antes); el plan gratis duerme el servicio y la primera petición tarda 30-60 s (puede mostrar 502 mientras despierta).

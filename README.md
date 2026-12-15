@@ -158,7 +158,7 @@ cd backend
 .\gradlew.bat test
 ```
 
-El proyecto incluye **58 pruebas automatizadas**: 49 unitarias en la app Android y 9 en el backend (contexto, JWT y seguridad de la API).
+El proyecto incluye **59 pruebas automatizadas**: 49 unitarias en la app Android y 10 en el backend (contexto, JWT, seguridad de la API y archivos).
 
 ## Notas importantes
 
@@ -177,6 +177,7 @@ El proyecto incluye **58 pruebas automatizadas**: 49 unitarias en la app Android
 - Contraseñas con hash BCrypt y autenticación por JWT; en producción el backend no parte si `JWT_SECRET` falta o es inseguro.
 - Recuperación de contraseña con códigos de 6 dígitos hasheados, expiración, límite de intentos y respuesta genérica exista o no el correo. El envío usa la API HTTP de Brevo de forma asíncrona (con respaldo SMTP).
 - Control de acceso por rol y dueño en reservas, notificaciones y archivos; el registro público siempre asigna `SOLICITANTE`.
+- Los listados de archivos devuelven solo metadatos (sin el contenido binario) y cada descarga se autoriza por dueño o administrador; las subidas se limitan a 10 MB.
 - `allowBackup=false`, sin tráfico HTTP en claro (solo red local en debug) y orientación fija en vertical.
 
 Nunca subas al repositorio keystores (`.jks`), `local.properties`, `application-local.properties` ni archivos con credenciales. Verifica que estén en el `.gitignore`.
