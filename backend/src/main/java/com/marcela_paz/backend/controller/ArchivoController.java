@@ -63,7 +63,8 @@ public class ArchivoController {
     @GetMapping
     @org.springframework.security.access.prepost.PreAuthorize("hasRole('ADMIN')")
     public List<Map<String, Object>> listar() {
-        return archivoRepository.findAllByOrderByFechaSubidaDesc()
+        return archivoRepository
+            .findAllByOrderByFechaSubidaDesc(ArchivoSubidoRepository.ArchivoResumen.class)
             .stream().map(this::datos).toList();
     }
 
@@ -73,7 +74,8 @@ public class ArchivoController {
         org.springframework.security.core.Authentication authentication
     ) {
         validarPropietario(usuarioId, authentication);
-        return archivoRepository.findByUsuarioIdOrderByFechaSubidaDesc(usuarioId)
+        return archivoRepository
+            .findByUsuarioIdOrderByFechaSubidaDesc(usuarioId, ArchivoSubidoRepository.ArchivoResumen.class)
             .stream().map(this::datos).toList();
     }
 
@@ -94,26 +96,20 @@ public class ArchivoController {
         }
     }
 
-    private void validarArchivoPropio(
-        ArchivoSubido archivo,
+    /** Autoriza por dueño sin traer el contenido binario del archivo. */
+    private void validarPropietarioArchivo(
+        String id,
         org.springframework.security.core.Authentication authentication
     ) {
-        var principal = principal(authentication);
-        if (!principal.esAdmin() && !usuarioCoincide(archivo, principal)) {
-            throw new org.springframework.security.access.AccessDeniedException("No autorizado");
-        }
-    }
-
-    private boolean usuarioCoincide(
-        ArchivoSubido archivo,
-        com.marcela_paz.backend.security.UsuarioAutenticado principal
-    ) {
-        return archivo.getUsuarioId() != null && archivo.getUsuarioId().equals(principal.id());
+        var propietario = archivoRepository.findPropietarioById(id)
+            .orElseThrow(() -> new IllegalArgumentException("ARCHIVO_NO_ENCONTRADO"));
+        validarPropietario(propietario.getUsuarioId(), authentication);
     }
 
     @GetMapping("/reserva/{reservaId}")
     public List<Map<String, Object>> listarPorReserva(@PathVariable String reservaId) {
-        return archivoRepository.findByReservaIdOrderByFechaSubidaDesc(reservaId)
+        return archivoRepository
+            .findByReservaIdOrderByFechaSubidaDesc(reservaId, ArchivoSubidoRepository.ArchivoResumen.class)
             .stream().map(this::datos).toList();
     }
 
@@ -123,9 +119,9 @@ public class ArchivoController {
         @PathVariable String id,
         org.springframework.security.core.Authentication authentication
     ) {
+        validarPropietarioArchivo(id, authentication);
         ArchivoSubido archivo = archivoRepository.findById(id)
             .orElseThrow(() -> new IllegalArgumentException("ARCHIVO_NO_ENCONTRADO"));
-        validarArchivoPropio(archivo, authentication);
 
         String nombre = archivo.getNombre() == null ? "archivo" : archivo.getNombre();
         MediaType tipo;
@@ -148,11 +144,23 @@ public class ArchivoController {
         @PathVariable String id,
         org.springframework.security.core.Authentication authentication
     ) {
-        ArchivoSubido archivo = archivoRepository.findById(id)
-            .orElseThrow(() -> new IllegalArgumentException("ARCHIVO_NO_ENCONTRADO"));
-        validarArchivoPropio(archivo, authentication);
+        validarPropietarioArchivo(id, authentication);
         archivoRepository.deleteById(id);
         return ResponseEntity.noContent().build();
+    }
+
+    private Map<String, Object> datos(ArchivoSubidoRepository.ArchivoResumen archivo) {
+        Map<String, Object> resp = new LinkedHashMap<>();
+        resp.put("id", archivo.getId());
+        resp.put("usuarioId", archivo.getUsuarioId());
+        resp.put("usuarioNombre", archivo.getUsuarioNombre());
+        resp.put("reservaId", archivo.getReservaId());
+        resp.put("nombre", archivo.getNombre());
+        resp.put("tipo", archivo.getTipo());
+        resp.put("mimeType", archivo.getMimeType());
+        resp.put("tamano", archivo.getTamano());
+        resp.put("fechaSubida", archivo.getFechaSubida());
+        return resp;
     }
 
     private Map<String, Object> datos(ArchivoSubido archivo) {
