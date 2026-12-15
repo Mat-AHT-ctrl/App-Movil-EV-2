@@ -40,6 +40,10 @@ backend/data/*.trace.db
 # Material de entrega comprimido y respaldos (no versionado)
 # ==========================================
 docs/*.zip
+docs/*.jpg
+docs/*.jpeg
+docs/*.png
+docs/*.webp
 *.zip
 *.bak
 *.tmp
