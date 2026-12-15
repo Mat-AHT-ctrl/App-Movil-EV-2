@@ -15,6 +15,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.example.myapplication.BuildConfig
 import com.example.myapplication.data.remote.ApiResult
 import com.example.myapplication.viewmodel.AppViewModel
 import kotlinx.coroutines.launch
@@ -58,7 +59,7 @@ fun Profile(
             text = {
                 Column {
                     Text("Escuela Escritora Marcela Paz · Portal de Reservas")
-                    Text("Versión 1.0 · DSY1105", style = MaterialTheme.typography.bodySmall)
+                    Text("Versión ${BuildConfig.VERSION_NAME} · DSY1105", style = MaterialTheme.typography.bodySmall)
                 }
             },
             confirmButton = { TextButton(onClick = { showAbout = false }) { Text("Aceptar") } }
